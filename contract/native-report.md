@@ -636,13 +636,15 @@ telling directory (`/Library/MobileSubstrate/DynamicLibraries/x.dylib`, `/usr/li
 take trees `other`, `app_bundle`, `app_parent` and `loaded_bundle` first, then the rest; inside each group ascending by hash.
 Sort the final list.
 
-`image_trees` counts all loaded images, first match wins. Paths are compared with `/private/var/` read as `/var/`. Trees:
+`image_trees` counts all loaded images, first match wins. Paths are compared with `/private/var/` read as `/var/`
+and `/private/preboot/Cryptexes/OS/` read as `/System/Cryptexes/OS/`, the spelling dyld reports on a device. Trees:
 
 - `sim_root`: simulator builds only. The prefix is the value of `SIMULATOR_ROOT`, `DYLD_ROOT_PATH` or
   `IPHONE_SIMULATOR_ROOT`. A device build never reads these variables, so setting them cannot hide an image.
 - `usr_lib`: under `/usr/lib/` or `/System/Cryptexes/OS/usr/lib/`, and either contained in the dyld shared cache
-  (`_dyld_shared_cache_contains_path`) or one of the standalone images `/usr/lib/dyld` and
-  `/usr/lib/libffi-trampolines.dylib` whose file starts with a Mach-O header. Any other image under these prefixes is `other`.
+  (`_dyld_shared_cache_contains_path`) or one of the standalone images `/usr/lib/dyld`,
+  `/usr/lib/libffi-trampolines.dylib` and `libobjc-trampolines.dylib` (under `/usr/lib/` or `/System/Cryptexes/OS/usr/lib/`)
+  whose file starts with a Mach-O header. Any other image under these prefixes is `other`.
 - `system_library`: under `/System/Library/`, `/System/Cryptexes/OS/System/Library/` or `/System/iOSSupport/System/Library/`,
   and either contained in the dyld shared cache or a standalone image under `/System/Library/Extensions/`,
   `CoreServices/`, `Components/` or `AccessibilityBundles/` whose file starts with a Mach-O header. Any other image under
