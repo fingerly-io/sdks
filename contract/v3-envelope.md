@@ -63,7 +63,7 @@ When `attest` is present, it is a JSON object with the following fields:
 | `suspect_score` | `int` | audience-gated | Weighted risk score (omitted on public keys with `hide_client_score`). |
 | `suspect_level` | `string` | audience-gated | `"low"`, `"medium"`, or `"high"` (omitted on public keys with `hide_client_score`). |
 | `triggers` | `IdentifyTriggerOut[]` | audience-gated | Active risk signals and weights (omitted on public keys with `hide_client_score`). |
-| `attest_key_status` | `string` | whenever `attest` was sent | What became of the presented key: `"registered"`, `"valid"`, `"rekey_required"` or `"rejected"` (section 1.5). Given to every audience, including public keys with `hide_client_score`. |
+| `attest_key_status` | `string` | when `attest` was sent and the key could be checked | What became of the presented key: `"registered"`, `"valid"`, `"rekey_required"` or `"rejected"` (section 1.5). Given to every audience, including public keys with `hide_client_score`. |
 | `attest_key_id` | `string` | whenever `attest` was sent | The `key_id` the server evaluated on this request, copied from `attest.key_id`. |
 | `next_attestation` | `AttestationChallengeOut` | native responses | Fresh stateless challenge offer piggybacked on mobile responses for `1-RTT` steady-state calls. Omitted on Web. |
 | `next_ticket` | `WebTicketOut` | Web responses | A fresh web freshness ticket for the next report from the same page, so it needs no ticket request (section 1.6). Left out when no ticket could be signed; the page then asks for one. Omitted on native. |
@@ -98,13 +98,13 @@ The API refuses `attest_skipped` with HTTP `400` (`code: "invalid_request"`) whe
 
 ### 1.5 Attestation Key Status and Confirmation
 
-`attest_key_status` and `attest_key_id` are present on every `IdentifyOut` whose request carried `attest`, and absent otherwise:
+`attest_key_id` is present on every `IdentifyOut` whose request carried `attest`, and `attest_key_status` with it whenever the server could check that key. The status is absent when the check could not be made (for example an expired ticket or a store outage on the server side): the client then keeps its keys exactly as they are. Both are absent when no `attest` was sent.
 
 | Value | Meaning |
 |---|---|
 | `registered` | An `*_register` request was verified, and the key is now stored and owns the install. |
 | `valid` | An `*_assert` request was verified against a stored key. |
-| `rekey_required` | The presented key is unknown or expired, or the attestation could not be proven either way (for example an expired ticket or a store outage on the server side). The key was not stored. |
+| `rekey_required` | The server looked the presented key up and does not hold it, or its lease has expired. It is never said of a key that could not be checked, because the client gives up its key on it. |
 | `rejected` | Attestation was present and failed (any `attestation_failed` reason, `install-id-hijack` included). |
 
 When the key requires attestation (`require_attestation == true`), a request whose attestation is not proven gets no `IdentifyOut`: an unknown or expired key is refused with HTTP `403` (`code: "attestation_key_unknown"`), an outage with HTTP `503` (`code: "attestation_unavailable"`), and any other unproven report with HTTP `403` (`code: "attestation_required"`).
