@@ -293,6 +293,8 @@ informational signals that ship disabled at **weight `0`**:
   managed enterprise Work Profile (`UserManager.isManagedProfile`) or secondary
   OS user profile without dual-app or cloner sandbox indicators, preventing
   false-positive `app_cloner` scores on corporate fleets.
+- `private_profile` (weight `0`, Android): fires when the app runs in Samsung's
+  Secure Folder or Android's private space.
 
 **iOS privacy manifest.** The iOS SDK ships `PrivacyInfo.xcprivacy` in both the
 SwiftPM package resources and the CocoaPods `Fingerly_Privacy` bundle:
