@@ -17,7 +17,7 @@ Both `POST /api/v1/ingest` and `POST /api/v1/identify` accept the same top-level
 | `v` | `int` | required | Wire protocol version. Must equal `3`. |
 | `sdk` | `{ platform: string, version: string }` | required | Client SDK identifier and version. `sdk.platform` is bound to the authenticated credential scope via `caller.BindPlatform`. |
 | `consent` | `string` | required | End-user collection consent state. Must equal `"granted"`. |
-| `signals` | `object` (raw UTF-8 JSON) | required | Raw platform telemetry report (`schema: 2` on iOS and Android per [native-report.md](./native-report.md)). Verified as raw UTF-8 wire bytes before JSON decoding. |
+| `signals` | `object` (raw UTF-8 JSON) | required | Raw platform telemetry report (`schema: 2` on iOS and Android). Verified as raw UTF-8 wire bytes before JSON decoding. |
 | `attest` | `AttestEnvelope` | conditional | Hardware and platform attestation proof. Omitted on Web; optional on native when `require_attestation == false`; required on native when `require_attestation == true`. |
 | `tag` | `string` | optional | Opaque caller correlation label stored with the event. On native attested requests it is bound into `statementDigest` with `sdk` and `consent` (section 3.2). |
 | `attest_skipped` | `string` | optional (native) | Why a native report carries no `attest` (section 1.4). Never sent together with `attest`, and never sent on Web. |
@@ -78,7 +78,7 @@ When `attest` is present, it is a JSON object with the following fields:
 | `app_attest` | `bool` | `true` when Apple App Attest is offered for the authenticated SDK key. |
 | `device_check` | `bool` | `true` when Apple DeviceCheck token generation is offered. |
 | `play_integrity` | `bool` | `true` when Google Play Integrity token generation is offered. |
-| `digest_salt` | `string` | The project's 32-byte name digest salt, unpadded `base64url`. The SDK caches it per SDK key beside the install record and keys every name digest with it ([native-report.md](./native-report.md) section 1.4). Absent when the server has none to give; the SDK then digests under 32 zero bytes. |
+| `digest_salt` | `string` | The project's 32-byte name digest salt, unpadded `base64url`. The SDK caches it per SDK key beside the install record and keys every name digest with it. Absent when the server has none to give; the SDK then digests under 32 zero bytes. |
 
 ### 1.4 `attest_skipped`
 

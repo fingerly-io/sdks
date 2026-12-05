@@ -25,13 +25,8 @@ if (check) {
 // Each SDK repository is tested on its own, so it carries a copy of every
 // contract file its tests read, under its own contract/ directory.
 const copies = {
-  '../client/mobile/android': ['v3-manifest.json', 'watchlist-android.json'],
-  '../client/mobile/ios': [
-    'native-report.md',
-    'v3-manifest.json',
-    'watchlist-ios.json',
-    'fixtures/native-report-ios.json',
-  ],
+  '../client/mobile/android': ['v3-manifest.json'],
+  '../client/mobile/ios': ['v3-manifest.json'],
 }
 for (const [repo, names] of Object.entries(copies)) {
   const repoDir = resolve(root, repo)

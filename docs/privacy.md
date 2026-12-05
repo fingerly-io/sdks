@@ -198,13 +198,11 @@ integrity verification and fraud scoring only.
   path transport (`NWPathMonitor`), interface types (`utun`/cellular), HTTP/PAC
   proxy flags, radio service count, and the shared `HttpTransport` TLS
   certificate chain's trust-anchor SPKI SHA-256 (`root_key_sha256`).
-- Runtime integrity (`jailbreak`, `debugger`, `instrumentation`, `images`, plus
-  `FingerlyPtrAuth`): read-only file/symlink existence checks (`access`,
-  `lstat`; `readlink` is retired), loaded Mach-O image classification via
-  public `_dyld_shared_cache_contains_path`, loopback port probe (`127.0.0.1`
-  only), ARM64e PAC-stripped `__got` / `__auth_got` / `__la_symbol_ptr` slot
-  checks, prologue `w0..w3` branch inspection, and Objective-C singleton ISA /
-  `_objc_msgForward` swizzle checks (zero inline `svc #0x80` syscalls).
+- Runtime integrity (`jailbreak`, `debugger`, `instrumentation`, `images`):
+  read-only checks of the app's own process and of the device for signs of a
+  jailbreak, an attached debugger or instrumentation. Only counts, flags and
+  salted digests leave the device, never file contents or the names of other
+  apps.
 - Platform attestation (`attest` envelope): Apple App Attest key attestation
   and assertion over the framed `v: 3` request digest, plus an optional
   ephemeral Apple `DCDevice` `device_token` **only** when the customer has
@@ -240,14 +238,11 @@ integrity verification and fraud scoring only.
   cellular), HTTP proxy state, and the shared `HttpTransport` TLS chain's
   validated trust-anchor SPKI SHA-256 (`root_key_sha256`) and user CA count.
 - Runtime & profile integrity (`root`, `emulator`, `debugger`,
-  `instrumentation`, `images`, `cloned`, plus `Integrity.kt`): root binaries,
-  `/proc/self/mountinfo` overlay/Magisk/KernelSU/APatch mounts,
-  `/proc/self/maps` `memfd:` and `/dev/` executable mappings (never reading
-  `/sys/fs/selinux/enforce`), `Os.access` vs `File.exists` mismatch and
-  `FileFilter` stack-frame hook inspection, all-overload reflection across 15
-  pure-Java framework methods (`Integrity.kt`), and zero-permission
-  `UserManager.isManagedProfile` / `context.isDeviceProtectedStorage` checks to
-  distinguish managed enterprise Work Profiles from app cloners.
+  `instrumentation`, `images`, `cloned`): read-only checks of the app's own
+  process and of the device for signs of root, an emulator, an attached
+  debugger, instrumentation or a cloned app, and the type of Android user
+  profile the app runs in, with no permission. Only counts, flags and salted
+  digests leave the device, never file contents or the names of other apps.
 - **Optional sibling modules (`<queries>` and Play Services isolated out of core):**
   - Core `io.fingerly:fingerly` declares **zero `<queries>`** package entries
     and **zero Google Play Services dependencies**.
@@ -290,7 +285,7 @@ informational signals that ship disabled at **weight `0`**:
   WebPKI root set (typical of corporate MDM TLS inspection). Untrusted chains
   or known MITM proxy certificates fire `mitm_attack` instead.
 - `secondary_user_profile` (weight `0`, Android): fires when the app runs in a
-  managed enterprise Work Profile (`UserManager.isManagedProfile`) or secondary
+  managed enterprise Work Profile or secondary
   OS user profile without dual-app or cloner sandbox indicators, preventing
   false-positive `app_cloner` scores on corporate fleets.
 - `private_profile` (weight `0`, Android): fires when the app runs in Samsung's

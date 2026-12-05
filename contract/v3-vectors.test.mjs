@@ -151,38 +151,6 @@ function vectorStatement(vec, overrides = {}) {
   })
 }
 
-// Mirrors server/tests/unit/archive_fields_test.go contractFields()
-function parseNativeReportSection(markdown, sectionHeading) {
-  const start = markdown.indexOf(sectionHeading)
-  assert.ok(start >= 0, `missing section heading: ${sectionHeading}`)
-  let text = markdown.slice(start + sectionHeading.length)
-  const end = text.indexOf('\n## ')
-  if (end >= 0) {
-    text = text.slice(0, end)
-  }
-  const headingRe = /^### ([a-z_]+)/
-  const anyH3Re = /^### /
-  const rowRe = /^\| `([a-z0-9_]+)` \| ([^|]*)\|/
-  const headings = []
-  const fields = {}
-  let source = ''
-  for (const line of text.split('\n')) {
-    const hm = headingRe.exec(line)
-    if (hm) {
-      source = hm[1]
-      headings.push(source)
-      continue
-    }
-    assert.ok(!anyH3Re.test(line), `unexpected non-source ### heading inside ${sectionHeading}: ${line}`)
-    const rm = rowRe.exec(line)
-    if (rm && source !== '' && source !== 'integrity' && source !== 'device') {
-      fields[source] ??= {}
-      fields[source][rm[1]] = rm[2].trim()
-    }
-  }
-  return { headings, fields }
-}
-
 test('v3-manifest metadata and golden challenge tickets', () => {
   assert.equal(manifest.schema, 3)
   assert.equal(manifest.wire_version, 3)
@@ -290,114 +258,6 @@ test('JSON re-serialization mutates trailing float zeros and invalidates stateme
   assert.notEqual(mutated.statementDigestHex, v1.statement_digest_hex)
 })
 
-test('native-report.md preserves archive_fields_test.go machine-parser invariants and v3 fields', () => {
-  const md = readFileSync(resolve(root, 'native-report.md'), 'utf8')
-  const idx2 = md.indexOf('## 2. Android report')
-  const idx3 = md.indexOf('## 3. iOS report')
-  const idx4 = md.indexOf('## 4. Fields that embed a judgement today, and how each becomes raw')
-  const idx11 = md.indexOf('## 11. v3 HTTP Envelope and Raw-Byte Attestation Binding')
-
-  assert.ok(idx2 > 0, 'missing ## 2. Android report')
-  assert.ok(idx3 > idx2, '## 3. iOS report must follow ## 2. Android report')
-  assert.ok(idx4 > idx3, '## 4. heading must immediately follow ## 3. iOS report')
-  assert.ok(idx11 > idx4, 'missing ## 11. v3 HTTP Envelope section')
-
-  // Ensure no extra "## " heading was inserted inside Section 2 or Section 3
-  assert.equal(md.indexOf('\n## ', idx2 + 1), idx3 - 1)
-  assert.equal(md.indexOf('\n## ', idx3 + 1), idx4 - 1)
-
-  const android = parseNativeReportSection(md, '## 2. Android report')
-  assert.deepEqual(android.headings, [
-    'identity',
-    'system',
-    'hardware',
-    'display',
-    'storage',
-    'intl',
-    'accessibility',
-    'battery',
-    'security',
-    'sensors',
-    'audio',
-    'network',
-    'app',
-    'root',
-    'emulator',
-    'debugger',
-    'instrumentation',
-    'cloned',
-    'images',
-    'attest',
-    'play_integrity',
-    'tls',
-    'integrity',
-    'device',
-  ])
-  assert.equal(android.fields.cloned?.is_managed_profile, 'bool')
-  assert.equal(android.fields.cloned?.is_device_protected_storage, 'bool')
-  assert.equal(android.fields.tls?.root_key_sha256, 'string')
-
-  const ios = parseNativeReportSection(md, '## 3. iOS report')
-  assert.deepEqual(ios.headings, [
-    'system',
-    'hardware',
-    'display',
-    'storage',
-    'intl',
-    'accessibility',
-    'battery',
-    'security',
-    'sensors',
-    'audio',
-    'network',
-    'app',
-    'identity',
-    'jailbreak',
-    'debugger',
-    'instrumentation',
-    'images',
-    'fonts',
-    'attest',
-    'tls',
-    'integrity',
-    'device',
-  ])
-  assert.equal(ios.fields.hardware?.gpu_family_max, 'int')
-
-  const androidFixture = JSON.parse(readFileSync(resolve(root, 'fixtures/native-report-android.json'), 'utf8'))
-  assert.equal(androidFixture.sources.cloned.value.is_managed_profile, false)
-  assert.equal(androidFixture.sources.cloned.value.is_device_protected_storage, false)
-  assert.equal(androidFixture.sources.tls.value.root_key_sha256, 'YSoUL4CBzo5aJ/ES9gSZTsavsgtHsiLLnTG+BKUdork=')
-  // Android name digests are salted HMAC-SHA256 truncated to 128 bits; signature_digest stays hash64.
-  assert.equal(androidFixture.digest_salt_id, '')
-  const nameDigest = /^[0-9a-f]{32}$/
-  const androidValues = androidFixture.sources
-  for (const digest of [
-    ...androidValues.instrumentation.value.library_hashes,
-    ...androidValues.instrumentation.value.thread_hashes,
-    ...androidValues.tls.value.chain_subject_tokens.flat(),
-    ...androidValues.app.value.signer_subject_tokens.flat(),
-    androidValues.images.value.digest,
-  ]) {
-    assert.match(digest, nameDigest)
-  }
-  assert.match(androidValues.app.value.signature_digest, /^[0-9a-f]{16}$/)
-  for (const removed of ['kernel_digest', 'build_host_digest', 'build_user_digest']) {
-    assert.equal(androidValues.system.value[removed], undefined)
-  }
-  assert.equal(androidValues.tls.value.root_digest, undefined)
-
-  const iosFixture = JSON.parse(readFileSync(resolve(root, 'fixtures/native-report-ios.json'), 'utf8'))
-  assert.equal(iosFixture.sources.hardware.value.gpu_family_max, 7)
-  assert.equal(iosFixture.digest_salt_id, '')
-
-  const envelopeDoc = readFileSync(resolve(root, 'v3-envelope.md'), 'utf8')
-  const proxyDoc = readFileSync(resolve(root, 'proxy.md'), 'utf8')
-  assert.ok(envelopeDoc.includes('fingerly:v3:identify'))
-  assert.ok(proxyDoc.includes('missing_origin'))
-  assert.ok(proxyDoc.includes('X-Fingerly-Edge-JA4'))
-})
-
 test('deviceTokenDigest binds the read and the write DeviceCheck token', () => {
   const read = Buffer.from('read-token-bytes', 'ascii')
   const write = Buffer.from('write-token-bytes', 'ascii')
@@ -417,19 +277,13 @@ test('deviceTokenDigest binds the read and the write DeviceCheck token', () => {
   )
 })
 
-test('name digests are the salted HMAC the contract writes, with digest_salt_id', () => {
+test('name digests are the salted HMAC keyed by the project salt', () => {
   const salt = Buffer.from(Array.from({ length: 32 }, (_, i) => i))
   const nameDigest = (key, name) => createHmac('sha256', key).update(Buffer.from(name, 'utf8')).digest().subarray(0, 16).toString('hex')
-  assert.equal(nameDigest(salt, 'libfrida-gadget.so'), '72e6904a26d05758813f8b7be4d52471')
+  assert.equal(nameDigest(salt, 'libexample.so'), '3e032ea3a26cd9ecd6187b6473fd15d3')
   assert.equal(nameDigest(salt, 'com.example.app'), '86aa713c3c4d9e001dbbe3b4818ce84b')
-  assert.equal(nameDigest(salt, 'MobileSubstrate'), '15055d9c13f7a864275eb7df9253b8e7')
   assert.equal(sha256(salt).subarray(0, 8).toString('hex'), '630dcd2966c43366')
-  assert.notEqual(nameDigest(Buffer.alloc(32, 0), 'libfrida-gadget.so'), nameDigest(salt, 'libfrida-gadget.so'))
-
-  const md = readFileSync(resolve(root, 'native-report.md'), 'utf8')
-  for (const value of ['72e6904a26d05758813f8b7be4d52471', '630dcd2966c43366', 'digest_salt_id']) {
-    assert.ok(md.includes(value), `native-report.md names ${value}`)
-  }
+  assert.notEqual(nameDigest(Buffer.alloc(32, 0), 'libexample.so'), nameDigest(salt, 'libexample.so'))
 })
 
 test('the web ticket proof of work vector: ticket abc at 8 bits first passes at 181', () => {

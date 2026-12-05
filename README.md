@@ -211,8 +211,7 @@ shape lives in `client/web/types/src/index.ts`; `client/web/core` re-exports it,
 `client/mobile/ios/Sources/Fingerly/Core/Types.swift` and `client/mobile/android/.../core/Types.kt`
 mirror it directly.
 
-A native report carries raw measurements only, on the contract in
-[`contract/native-report.md`](contract/native-report.md). No client holds a weight, a threshold or
+A native report carries raw measurements only. No client holds a weight, a threshold or
 a verdict: the server derives every result from what it received, under the customer's weights,
 so a rule can change without an app update.
 
@@ -251,7 +250,7 @@ separate repositories (see [`.gitmodules`](.gitmodules)):
 | `server/php` | PHP server SDK | Submodule: [`sdk-php`](https://github.com/fingerly-io/sdk-php) |
 | `proxies/cloudflare` | Cloudflare Worker proxy | Submodule: [`cloudflare-worker-proxy`](https://github.com/fingerly-io/cloudflare-worker-proxy), with its own workspace |
 | `proxies/templates` | Ready-made proxy templates: private, never published, here for their tests | This repository |
-| `contract` | API contract synced from the Fingerly API's OpenAPI spec (`v3-envelope.md`, `v3-manifest.json`, `native-report.md`); the sync point for the API shape across every SDK and panel consumer. Server SDKs vendor snapshots so they can build and test independently. `node contract/sync.mjs` also copies the contract files the Android and iOS tests read into each repository's own `contract/`, and `--check` fails when a copy drifts | This repository |
+| `contract` | API contract synced from the Fingerly API's OpenAPI spec (`v3-envelope.md`, `v3-manifest.json`); the sync point for the API shape across every SDK and panel consumer. Server SDKs vendor snapshots so they can build and test independently. `node contract/sync.mjs` also copies `v3-manifest.json` into the Android and iOS repositories' own `contract/`, and `--check` fails when a copy drifts | This repository |
 | `docs` | Collection notice and browser notes ([`privacy.md`](docs/privacy.md), [`hardened-browsers.md`](docs/hardened-browsers.md), [`private-browsing-matrix.md`](docs/private-browsing-matrix.md)) | This repository |
 | `scripts` | Release and pack-check scripts | This repository |
 
