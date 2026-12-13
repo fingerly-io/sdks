@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Uses @fingerly/web-js 0.7.0. No change of its own.
+
 ## 0.6.0
 
 - Uses @fingerly/web-js 0.6.0. `agentDetection: 'interaction'` passes through

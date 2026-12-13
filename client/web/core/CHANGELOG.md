@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - `ScheduleOptions.concurrency` is unbounded by default: every source of a
   stage starts at once, ordinary sources before identity-critical ones. With

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - The origin file system probe waits until 50 ms before the storage source's
   own deadline instead of a fixed 200 ms, so a cold profile's slow first open

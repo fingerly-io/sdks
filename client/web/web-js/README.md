@@ -19,7 +19,7 @@
 
 ## What is this
 
-`@fingerly/web-js` is the Fingerly browser SDK (`0.6.0`, wire contract `v: 3`).
+`@fingerly/web-js` is the Fingerly browser SDK (`0.7.0`, wire contract `v: 3`).
 It reads the signals a browser exposes in a single pass (`350 ms` by default),
 sends them to Fingerly in one request, and returns the server's answer: a
 `requestId`, a stable `visitorId`, whether the visitor is `identifiable`, and
@@ -28,7 +28,7 @@ returning visitors and spot automation, tampering and abuse.
 [Fingerly](https://fingerly.io) helps you protect signups, logins and payments
 from fraud and abuse.
 
-Using a framework? The `0.6.0` bindings wrap this package and install it for you:
+Using a framework? The `0.7.0` bindings wrap this package and install it for you:
 [`@fingerly/react`](https://www.npmjs.com/package/@fingerly/react),
 [`@fingerly/vue`](https://www.npmjs.com/package/@fingerly/vue),
 [`@fingerly/next`](https://www.npmjs.com/package/@fingerly/next),
@@ -98,8 +98,9 @@ posts once to `POST /api/v1/ingest`, with no follow-up requests. Each report
 carries a single-use freshness ticket from the server, so a recorded report
 cannot be replayed. The ticket for the next report comes back with each answer
 and is held in memory only; when none is held, a small ticket request to the
-same path runs in parallel with collection, and if it fails the report is sent
-without a ticket. When the SDK key asks for proof of work, the SDK solves it in
+same path runs in parallel with collection. The report waits for it at most
+2 seconds from when the request started, and if it fails or answers later the
+report is sent without a ticket. When the SDK key asks for proof of work, the SDK solves it in
 a Worker (or in short time slices when the page's Content Security Policy
 refuses `blob:` workers) within 1500 ms, starting as soon as the ticket arrives.
 
@@ -353,7 +354,7 @@ server SDK pages for
 | `agentDetection` | `'interaction'` | Off by default. See [Agent detection](#agent-detection). |
 | `continuity` | `'none' \| 'session'` | Defaults to `none`, which keeps nothing in the browser. See [Session continuity](#session-continuity). |
 | `apiVersion` | `string` | API route version. Defaults to `v1`. |
-| `schedule` | object | Overrides for the collection scheduler: `budgetMs` (default `350`), `defaultSourceTimeoutMs`, `concurrency`, `filter`, `signal`. |
+| `schedule` | object | Overrides for the collection scheduler: `budgetMs` (default `350`), `defaultSourceTimeoutMs`, `concurrency` (default: every source at once), `filter`, `signal`. |
 | `transport` | `Transport` | Replaces the HTTP transport, for tests or a custom network stack. |
 | `sources` | array | Replaces the source set, for tests or a caller with a reason to run a subset. |
 
@@ -416,13 +417,13 @@ not an error.
 
 ## Without a bundler
 
-The package (`0.6.0`) includes a minified IIFE script-tag build,
+The package (`0.7.0`) includes a minified IIFE script-tag build,
 `dist/browser.global.js`, which defines a global `Fingerly`. Serve that file
 from your own origin under a neutral path (for example copied from
 `@fingerly/web-js@0.6.0/dist/browser.global.js`) and load it before your code:
 
 ```html
-<script src="/assets/app-core-0.6.0.js"></script>
+<script src="/assets/app-core-0.7.0.js"></script>
 <script>
   Fingerly.load({ apiKey: 'fly_pk_production_…', consent: 'granted' })
     .then((fingerly) => fingerly.identify({ tag: 'login' }))

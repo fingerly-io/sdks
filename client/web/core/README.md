@@ -56,8 +56,10 @@ package for you.
   server issued, so a recorded report cannot be replayed. The answer's
   `next_ticket` is held in memory for the next report; only when none is held
   (or it has 10 seconds or less left) does the SDK ask for one, on the same
-  path as reports and in parallel with collection. A failed or slow ticket
-  request never blocks or fails `identify()`: the report goes without one.
+  path as reports and in parallel with collection. The report waits for it at
+  most `TICKET_WAIT_MAX_MS` (2000 ms) from when the request started; a failed
+  or later ticket never fails `identify()`: the report goes without one and a
+  late ticket is held for the next report.
   Tickets are never written to storage. A custom `Transport` opts in by
   implementing `ticket()`.
 - **Ticket proof of work.** When the SDK key asks for it, a ticket arrives with
