@@ -399,8 +399,9 @@ export class HttpTransport implements Transport {
   }
 
   /**
-   * One try per configured URL, in order, with no waiting between them: the
-   * report goes out without a ticket rather than waiting for one.
+   * One try per configured URL, in order, with no waiting between them. The
+   * report waits for the answer only until `TICKET_WAIT_MAX_MS` after the
+   * request started, then goes out without it.
    */
   async ticket(request: TicketRequest, signal?: AbortSignal): Promise<FreshnessTicket> {
     const rawBody = JSON.stringify(request)

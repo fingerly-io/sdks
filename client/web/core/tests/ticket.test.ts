@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { FingerlyClient, TICKET_GRACE_MS, TICKET_MARGIN_MS } from '../src/client.js'
+import { FingerlyClient, TICKET_MARGIN_MS, TICKET_WAIT_MAX_MS } from '../src/client.js'
 import { SOURCE } from '../src/signals.js'
 import type { Source } from '../src/source.js'
 import { HttpTransport, type SubmitResponse, type Transport } from '../src/transport.js'
@@ -178,7 +178,7 @@ describe('web freshness ticket (R8)', () => {
     expect(submit.mock.calls[0]![0]).not.toHaveProperty('ticket')
   })
 
-  it('does not wait for a slow ticket, and holds it for the next report', async () => {
+  it('waits for a slow ticket only until the cap, and holds it for the next report', async () => {
     let deliver!: (value: FreshnessTicket) => void
     let calls = 0
     const ticket = vi.fn<NonNullable<Transport['ticket']>>(() => {
@@ -194,7 +194,7 @@ describe('web freshness ticket (R8)', () => {
 
     const started = Date.now()
     await c.identify()
-    expect(Date.now() - started).toBeLessThan(TICKET_GRACE_MS + 1_000)
+    expect(Date.now() - started).toBeLessThan(TICKET_WAIT_MAX_MS + 500)
     expect(submit.mock.calls[0]![0]).not.toHaveProperty('ticket')
 
     deliver(fresh('late'))
@@ -226,9 +226,11 @@ describe('web freshness ticket (R8)', () => {
     const c = client({ submit, ticket })
 
     const first = c.identify()
-    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1), {
+      timeout: TICKET_WAIT_MAX_MS + 1_000,
+    })
     expect(submit.mock.calls[0]![0]).not.toHaveProperty('ticket')
-    // The requested ticket lands after the grace window, before the answer.
+    // The requested ticket lands after the wait ended, before the answer.
     deliver(fresh('requested', 200_000))
     await new Promise((resolve) => setTimeout(resolve, 0))
     release()
@@ -289,13 +291,59 @@ describe('web freshness ticket (R8)', () => {
     expect(submit.mock.calls[1]![0].ticket).toBe('next')
   })
 
-  it('still sends without waiting past the grace window for a requested ticket', async () => {
+  it('still sends without waiting past the cap for a requested ticket', async () => {
     const ticket = vi.fn<NonNullable<Transport['ticket']>>(() => new Promise<FreshnessTicket>(() => {}))
     const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r' }))
     const started = Date.now()
     await client({ submit, ticket }).identify()
-    expect(Date.now() - started).toBeLessThan(TICKET_GRACE_MS + 1_000)
+    expect(Date.now() - started).toBeLessThan(TICKET_WAIT_MAX_MS + 500)
     expect(submit.mock.calls[0]![0]).not.toHaveProperty('ticket')
+  })
+
+  // The browser matrix, 2026-12-13: on a Tor circuit and on mobile data the
+  // ticket answered a few hundred milliseconds after a fast collection, and a
+  // fixed 250 ms wait sent every first report without it.
+  it('waits for a ticket that answers after collection but within the cap', async () => {
+    const ticket = vi.fn<NonNullable<Transport['ticket']>>(
+      () => new Promise<FreshnessTicket>((resolve) => setTimeout(() => resolve(fresh('slow')), 600)),
+    )
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r' }))
+    await client({ submit, ticket }).identify()
+    expect(submit.mock.calls[0]![0].ticket).toBe('slow')
+  })
+
+  it('counts the cap from the ticket request, not from the end of collection', async () => {
+    const ticket = vi.fn<NonNullable<Transport['ticket']>>(() => new Promise<FreshnessTicket>(() => {}))
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r' }))
+    const slow: Source = {
+      id: SOURCE.canvas,
+      stage: 'collect',
+      run: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1_200))
+        return { ok: true }
+      },
+    }
+    const started = Date.now()
+    await new FingerlyClient({
+      apiKey: 'fly_pk_test',
+      consent: 'granted',
+      sources: [slow],
+      transport: { submit, ticket },
+      schedule: { budgetMs: 1_500 },
+    }).identify()
+    expect(Date.now() - started).toBeLessThan(TICKET_WAIT_MAX_MS + 300)
+  })
+
+  it('stops waiting for the ticket when consent is withdrawn', async () => {
+    const ticket = vi.fn<NonNullable<Transport['ticket']>>(() => new Promise<FreshnessTicket>(() => {}))
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r' }))
+    const c = client({ submit, ticket })
+    const started = Date.now()
+    const pending = c.identify()
+    setTimeout(() => c.setConsent('denied'), 100)
+    await expect(pending).rejects.toThrow()
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(submit).not.toHaveBeenCalled()
   })
 
   it('keeps an unsent ticket when the report never goes out', async () => {

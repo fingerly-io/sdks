@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The origin file system probe waits until 50 ms before the storage source's
+  own deadline instead of a fixed 200 ms, so a cold profile's slow first open
+  is answered. A probe that never settles still leaves the quota and
+  web-storage fields.
+- Every collector starts at once, and a report waits up to 2 seconds from the
+  ticket request for its freshness ticket (see `@fingerly/core`).
+
 ## 0.6.0
 
 - `agentDetection: 'interaction'` (off by default) observes how the page is

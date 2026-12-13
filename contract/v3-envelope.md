@@ -171,7 +171,7 @@ Both are web signals whose weights a customer can edit. Native reports never car
 
 - Start the ticket request when collection starts, in parallel, so it adds no round trip.
 - Use a held `next_ticket` instead when one is held and has more than 10 seconds left before `expires_at`.
-- If the ticket request fails, send the report without a ticket. Never block or fail `identify()` on it.
+- Wait for a ticket still in flight at most 2,000 ms counted from when the ticket request started (`TICKET_WAIT_MAX_MS`), and stop waiting at once on abort or consent withdrawal. A ticket request that fails, or answers after that, sends the report without a ticket; a late ticket is held for the next report. Never fail `identify()` on it.
 - Keep tickets in memory only; never write them to storage.
 
 ### 1.7 Proof of Work on the Web Ticket

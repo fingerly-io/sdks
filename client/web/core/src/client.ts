@@ -187,11 +187,17 @@ const EMPTY_INTEGRITY: IntegrityReport = {
 export const TICKET_MARGIN_MS = 10_000
 
 /**
- * How long a report waits, once collection is done, for a ticket request that
- * is still in flight. After that the report goes without one; the ticket, if
- * it arrives, is held for the next report.
+ * The longest a report waits for its ticket, counted from when the ticket
+ * request started. The request runs beside collection, so the wait it adds is
+ * at most `max(0, TICKET_WAIT_MAX_MS - collection)`; a proof-of-work ticket
+ * adds its own solving budget on top. After that the report goes without one
+ * and the ticket, if it arrives, is held for the next report.
+ *
+ * Counted from the request, not from the end of collection: a fixed wait after
+ * a fast collection sent the first report from a slow connection (a phone on
+ * mobile data, a Tor circuit) without its ticket, every time.
  */
-export const TICKET_GRACE_MS = 250
+export const TICKET_WAIT_MAX_MS = 2000
 
 interface HeldTicket {
   ticket: string
@@ -230,6 +236,29 @@ function heldTicket(value: unknown, requested: boolean): HeldTicket | undefined 
   return held
 }
 
+/**
+ * The ticket, or `undefined` once `deadlineMs` (a `Date.now()` time) passes or
+ * the report is cancelled, whichever comes first.
+ */
+function ticketUnlessLate(
+  pending: Promise<HeldTicket | undefined>,
+  deadlineMs: number,
+  signal: AbortSignal,
+): Promise<HeldTicket | undefined> {
+  if (signal.aborted) return Promise.resolve(undefined)
+  return new Promise((resolve) => {
+    const settle = (ticket: HeldTicket | undefined) => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', abort)
+      resolve(ticket)
+    }
+    const abort = () => settle(undefined)
+    const timer = setTimeout(abort, Math.max(0, deadlineMs - Date.now()))
+    signal.addEventListener('abort', abort, { once: true })
+    void pending.then(settle, abort)
+  })
+}
+
 /** The proof of work, or `undefined` as soon as the report is cancelled. */
 function powUnlessAborted(
   pow: Promise<string | undefined>,
@@ -244,14 +273,6 @@ function powUnlessAborted(
       resolve(value)
     })
   })
-}
-
-function lateBy<T>(ms: number, value: T): { promise: Promise<T>; cancel(): void } {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const promise = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(value), ms)
-  })
-  return { promise, cancel: () => clearTimeout(timer) }
 }
 
 export class FingerlyClient {
@@ -385,6 +406,7 @@ export class FingerlyClient {
     // the device, storage included, before consent is granted.
     const seal = this.sealed ? loadSeal() : undefined
     // The ticket request runs beside collection, so it adds no round trip.
+    const ticketDeadline = Date.now() + TICKET_WAIT_MAX_MS
     const pendingTicket = this.ticketFor(signal)
     let sentTicket: HeldTicket | undefined
     let ticketPow: string | undefined
@@ -392,9 +414,8 @@ export class FingerlyClient {
     try {
       report = await this.collectReport(incognitoDetection, signal)
       this.requireConsent()
-      const grace = lateBy<HeldTicket | undefined>(TICKET_GRACE_MS, undefined)
-      sentTicket = await Promise.race([pendingTicket, grace.promise])
-      grace.cancel()
+      sentTicket = await ticketUnlessLate(pendingTicket, ticketDeadline, signal)
+      this.requireConsent()
       // Solving started when the ticket arrived and ends by its own budget.
       if (sentTicket?.pow) ticketPow = await powUnlessAborted(sentTicket.pow, signal)
       this.requireConsent()

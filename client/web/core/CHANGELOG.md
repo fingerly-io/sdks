@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `ScheduleOptions.concurrency` is unbounded by default: every source of a
+  stage starts at once, ordinary sources before identity-critical ones. With
+  the old limit of six, the sources at the back of the queue were reported
+  `budget-exhausted` without starting on real pages. A limit the caller sets
+  keeps the identity-critical-first order.
+
+- A report waits for its freshness ticket at most `TICKET_WAIT_MAX_MS`
+  (2,000 ms) counted from when the ticket request started, and stops waiting
+  on abort or consent withdrawal. `TICKET_GRACE_MS`, a fixed 250 ms after
+  collection, is gone: it sent the first report from a slow connection
+  without its ticket.
+
 ## 0.6.0
 
 - Adds the `agentDetection` client option (`AgentDetection`, `'interaction'`),
