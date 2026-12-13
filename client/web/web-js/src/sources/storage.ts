@@ -6,12 +6,18 @@
  * separately - the verdict is assembled on the server, where the engine gate
  * lives.
  *
- * That split is deliberate. `detectincognitojs` returns one boolean, which
- * throws away *which* engine's tell fired, and the engine is what makes the
- * verdict defensible when a customer asks why a user was challenged.
+ * That split is deliberate. A single private-or-not boolean would throw away
+ * *which* engine's tell fired, and the engine is what makes the verdict
+ * defensible when a customer asks why a user was challenged.
  */
 
-import { SOURCE, UnsupportedSignal, type Source, type StorageSignal } from '@fingerly/core'
+import {
+  SOURCE,
+  UnsupportedSignal,
+  type Source,
+  type SourceContext,
+  type StorageSignal,
+} from '@fingerly/core'
 
 import { attempt, compact, requireWindow } from '../util.js'
 
@@ -81,17 +87,31 @@ function classifyFilesystemRefusal(error: unknown): 'transient' | 'refused' | 'f
 }
 
 /**
- * How long the probe is given before the rest of the source goes on without it.
+ * What the file-system probe leaves of the source's own deadline.
  *
- * Its own deadline rather than the source's: opening the file system for the
- * first time on a cold profile can have to initialise the quota manager, and
- * this source also carries the quota and the web-storage answers. A slow open
- * should cost its own answer, not theirs. Both refusals are immediate, so the
- * private-window case never reaches this.
+ * The source is identity-critical, so it may run until the grace period ends,
+ * and the probe waits for its answer until just before that. Opening the file
+ * system for the first time on a cold profile can have to initialise the
+ * quota manager, and a fixed 200 ms cut lost the answer on every ordinary
+ * Chrome, Edge and Firefox window the browser matrix measured. The reserve
+ * is what the quota, web-storage and service-worker answers this source also
+ * carries need to be returned before the scheduler stops the source, so a
+ * probe that never settles costs only its own answer. A slow open delays the
+ * report; it never moves the run past the 2.5 s ceiling. Both refusals are
+ * immediate, so the private-window case never waits.
  */
-const FILESYSTEM_PROBE_MS = 200
+const FILESYSTEM_RESERVE_MS = 50
 
-async function originFilesystem(): Promise<StorageSignal['origin_filesystem']> {
+/** Used only when the source is run without a scheduler context. */
+const FILESYSTEM_PROBE_FALLBACK_MS = 200
+
+function filesystemWaitMs(ctx: SourceContext | undefined): number {
+  const left = attempt(() => ctx?.budgetRemainingMs())
+  if (typeof left !== 'number' || !Number.isFinite(left)) return FILESYSTEM_PROBE_FALLBACK_MS
+  return Math.max(0, left - FILESYSTEM_RESERVE_MS)
+}
+
+async function originFilesystem(waitMs: number): Promise<StorageSignal['origin_filesystem']> {
   const storage = navigator.storage as StorageManager & {
     getDirectory?: () => Promise<unknown>
   }
@@ -99,13 +119,16 @@ async function originFilesystem(): Promise<StorageSignal['origin_filesystem']> {
   // all. Undefined rather than a guess: nothing was measured.
   if (typeof storage?.getDirectory !== 'function') return undefined
 
+  let timer: number | undefined
   return Promise.race([
     storage.getDirectory().then(
       () => 'ok' as const,
       (error: unknown) => classifyFilesystemRefusal(error),
     ),
-    new Promise<undefined>((resolve) => setTimeout(resolve, FILESYSTEM_PROBE_MS)),
-  ])
+    new Promise<undefined>((resolve) => {
+      timer = window.setTimeout(resolve, waitMs)
+    }),
+  ]).finally(() => window.clearTimeout(timer))
 }
 
 /**
@@ -181,21 +204,20 @@ export const storageSource: Source<StorageSignal> = {
   stage: 'collect',
   identityCritical: true,
   timeoutMs: 250,
-  async run() {
+  async run(ctx) {
     requireWindow()
 
     // All three started before any is awaited, because their deadlines are
-    // concurrent and this source's is not the sum of them: 150ms for the legacy
-    // quota and 200ms for the file system awaited in turn is 350ms against a
-    // 250ms budget, which would have turned a source that answers into a source
-    // that times out on a slow profile and reports nothing at all.
+    // concurrent and this source's is not the sum of them: awaited in turn,
+    // the legacy quota's 150 ms would come out of the file system's wait and
+    // could push the source past its deadline, which reports nothing at all.
     const estimated = attempt(async () => {
       if (typeof navigator.storage?.estimate !== 'function') return undefined
       const estimate = await navigator.storage.estimate()
       return { quota: estimate.quota, usage: estimate.usage }
     })
     const legacy = legacyQuota()
-    const filesystem = originFilesystem()
+    const filesystem = originFilesystem(filesystemWaitMs(ctx))
 
     const [estimate, legacyValue, originFilesystemValue] = await Promise.all([
       estimated,
