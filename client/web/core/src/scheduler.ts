@@ -62,7 +62,17 @@ export interface ScheduleOptions {
   graceMs?: number
   /** Applied to any source that does not set its own `timeoutMs`. */
   defaultSourceTimeoutMs?: number
-  /** Maximum number of sources in flight concurrently within one stage. */
+  /**
+   * Maximum number of sources in flight concurrently within one stage.
+   * Unbounded by default: every source of a stage starts at once.
+   *
+   * A limit only ever serialised waiting. Synchronous work runs one source at
+   * a time on the main thread whatever the limit, while a source that is
+   * awaiting a browser answer costs nothing. With six workers and some
+   * thirty identity-critical sources ahead of them, the sources at the back
+   * of the queue were reported `budget-exhausted` without ever starting, on
+   * every real page.
+   */
   concurrency?: number
   /** Stages to execute in barrier order. Defaults to `['prerequisite', 'collect']`. */
   stages?: readonly SourceStage[]
@@ -88,7 +98,7 @@ export interface ScheduleResult {
 const DEFAULTS = {
   budgetMs: DEFAULT_BUDGET_MS,
   defaultSourceTimeoutMs: 250,
-  concurrency: 6,
+  concurrency: Number.POSITIVE_INFINITY,
 } as const
 
 const ALL_STAGES: readonly SourceStage[] = ['prerequisite', 'collect']
@@ -263,13 +273,19 @@ export async function collect(
   let truncated = false
 
   for (const stage of stages) {
-    // Identity-critical sources first, so a slow stage does not leave them
-    // waiting in the queue until the budget is gone. Stable otherwise.
     const enabled = normalized.filter(
       (source) =>
         source.stage === stage && isEnabled(source, incognitoDetection, agentDetection, filter),
     )
-    const queue = [...enabled.filter((s) => s.critical), ...enabled.filter((s) => !s.critical)]
+    // Under a limit, identity-critical sources go first, so a slow stage does
+    // not leave them waiting in the queue until the budget is gone. Without
+    // one nothing waits, and the order only decides whose synchronous start
+    // runs first: the ordinary sources, which have only the budget, start
+    // before the critical ones, which have the grace period behind them.
+    const critical = enabled.filter((s) => s.critical)
+    const ordinary = enabled.filter((s) => !s.critical)
+    const bounded = concurrency < enabled.length
+    const queue = bounded ? [...critical, ...ordinary] : [...ordinary, ...critical]
     if (queue.length === 0) continue
 
     // Snapshot completed outcomes before starting this stage so siblings in the

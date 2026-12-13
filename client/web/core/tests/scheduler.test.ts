@@ -333,6 +333,43 @@ describe('collect', () => {
     expect(peak).toBeLessThanOrEqual(3)
   })
 
+  // The browser matrix, 2026-12-13: on every real page six collectors were
+  // reported budget-exhausted with ms 0, because thirty slow identity-critical
+  // sources held the six workers past the 350 ms deadline.
+  it('starts every source at once by default, so slow critical sources cannot starve a quick one', async () => {
+    const critical = Array.from({ length: 30 }, (_, index) =>
+      source(`critical${index}`, async () => {
+        await sleep(400)
+        return index
+      }, { identityCritical: true }),
+    )
+    const quick = source('quick', async () => {
+      await sleep(5)
+      return 'answered'
+    })
+
+    const { outcomes } = await collect([...critical, quick])
+
+    expect(outcomes.quick).toMatchObject({ status: 'ok', value: 'answered' })
+    for (let index = 0; index < 30; index++) {
+      expect(outcomes[`critical${index}`]).toMatchObject({ status: 'ok' })
+    }
+  })
+
+  it('starts the ordinary sources before the critical ones when nothing is capped', async () => {
+    const started: string[] = []
+    const run = (id: string) => () => {
+      started.push(id)
+      return id
+    }
+    await collect([
+      source('critical', run('critical'), { identityCritical: true }),
+      source('ordinary', run('ordinary')),
+    ])
+
+    expect(started).toEqual(['ordinary', 'critical'])
+  })
+
   it('rounds durations to whole milliseconds', async () => {
     const { outcomes } = await collect([source('quick', () => 1)])
 
