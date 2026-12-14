@@ -189,7 +189,7 @@ export const TICKET_MARGIN_MS = 10_000
 /**
  * The longest a report waits for its ticket, counted from when the ticket
  * request started. The request runs beside collection, so the wait it adds is
- * at most `max(0, TICKET_WAIT_MAX_MS - collection)`; a proof-of-work ticket
+ * at most `max(TICKET_READ_GRACE_MS, TICKET_WAIT_MAX_MS - collection)`; a proof-of-work ticket
  * adds its own solving budget on top. After that the report goes without one
  * and the ticket, if it arrives, is held for the next report.
  *
@@ -198,6 +198,20 @@ export const TICKET_MARGIN_MS = 10_000
  * mobile data, a Tor circuit) without its ticket, every time.
  */
 export const TICKET_WAIT_MAX_MS = 2000
+
+/**
+ * How long a report still gives its ticket after collection, when collection
+ * itself ran past [[TICKET_WAIT_MAX_MS]].
+ *
+ * A ticket that came back while a slow phone was busy collecting can still be
+ * waiting for the page to read it: its network task stays queued behind the
+ * collection's own work, and a wait of zero lost it to the timer every time
+ * (the browser matrix, 2026-12-14: the answer was in at 0.6 s, collection
+ * ended at 3.2 s, and the report went without it). This gives the queue a
+ * moment to drain. It costs a report nothing when its ticket is already read,
+ * and at most this long when the ticket is really lost.
+ */
+export const TICKET_READ_GRACE_MS = 250
 
 interface HeldTicket {
   ticket: string
@@ -414,7 +428,8 @@ export class FingerlyClient {
     try {
       report = await this.collectReport(incognitoDetection, signal)
       this.requireConsent()
-      sentTicket = await ticketUnlessLate(pendingTicket, ticketDeadline, signal)
+      const waitUntil = Math.max(ticketDeadline, Date.now() + TICKET_READ_GRACE_MS)
+      sentTicket = await ticketUnlessLate(pendingTicket, waitUntil, signal)
       this.requireConsent()
       // Solving started when the ticket arrived and ends by its own budget.
       if (sentTicket?.pow) ticketPow = await powUnlessAborted(sentTicket.pow, signal)

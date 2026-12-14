@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { FingerlyClient, TICKET_MARGIN_MS, TICKET_WAIT_MAX_MS } from '../src/client.js'
+import { FingerlyClient, TICKET_MARGIN_MS, TICKET_READ_GRACE_MS, TICKET_WAIT_MAX_MS } from '../src/client.js'
 import { SOURCE } from '../src/signals.js'
 import type { Source } from '../src/source.js'
 import { HttpTransport, type SubmitResponse, type Transport } from '../src/transport.js'
@@ -332,6 +332,62 @@ describe('web freshness ticket (R8)', () => {
       schedule: { budgetMs: 1_500 },
     }).identify()
     expect(Date.now() - started).toBeLessThan(TICKET_WAIT_MAX_MS + 300)
+  })
+
+  // The browser matrix, 2026-12-14: on a slow phone the ticket had come back
+  // long before collection ended, but the page had not read it yet, and a
+  // zero wait sent the report without it.
+  it('gives a ticket a moment to be read when collection ran past the cap', async () => {
+    const collectMs = TICKET_WAIT_MAX_MS + 100
+    const ticket = vi.fn<NonNullable<Transport['ticket']>>(
+      () =>
+        new Promise<FreshnessTicket>((resolve) =>
+          setTimeout(() => resolve(fresh('queued')), collectMs + TICKET_READ_GRACE_MS / 2),
+        ),
+    )
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r' }))
+    const slow: Source = {
+      id: SOURCE.canvas,
+      stage: 'collect',
+      timeoutMs: collectMs + 400,
+      run: async () => {
+        await new Promise((resolve) => setTimeout(resolve, collectMs))
+        return { ok: true }
+      },
+    }
+    await new FingerlyClient({
+      apiKey: 'fly_pk_test',
+      consent: 'granted',
+      sources: [slow],
+      transport: { submit, ticket },
+      schedule: { budgetMs: collectMs + 500 },
+    }).identify()
+    expect(submit.mock.calls[0]![0].ticket).toBe('queued')
+  })
+
+  it('waits no longer than the read grace for a lost ticket after a long collection', async () => {
+    const collectMs = TICKET_WAIT_MAX_MS + 100
+    const ticket = vi.fn<NonNullable<Transport['ticket']>>(() => new Promise<FreshnessTicket>(() => {}))
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r' }))
+    const slow: Source = {
+      id: SOURCE.canvas,
+      stage: 'collect',
+      timeoutMs: collectMs + 400,
+      run: async () => {
+        await new Promise((resolve) => setTimeout(resolve, collectMs))
+        return { ok: true }
+      },
+    }
+    const started = Date.now()
+    await new FingerlyClient({
+      apiKey: 'fly_pk_test',
+      consent: 'granted',
+      sources: [slow],
+      transport: { submit, ticket },
+      schedule: { budgetMs: collectMs + 500 },
+    }).identify()
+    expect(Date.now() - started).toBeLessThan(collectMs + TICKET_READ_GRACE_MS + 500)
+    expect(submit.mock.calls[0]![0]).not.toHaveProperty('ticket')
   })
 
   it('stops waiting for the ticket when consent is withdrawn', async () => {
