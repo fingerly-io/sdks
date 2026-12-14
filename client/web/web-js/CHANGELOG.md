@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Uses @fingerly/core 0.7.1: a ticket that came back during a long collection
+  is still sent with the report.
+
 ## 0.7.0
 
 - The origin file system probe waits until 50 ms before the storage source's

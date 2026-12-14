@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1
+
+- A report gives its ticket `TICKET_READ_GRACE_MS` (250 ms) after a
+  collection that ran past `TICKET_WAIT_MAX_MS`. On a slow phone the ticket
+  answer arrived during collection but was still queued behind it, and a wait
+  of zero sent the report without it. A ticket that is really lost costs at
+  most 250 ms.
+
 ## 0.7.0
 
 - `ScheduleOptions.concurrency` is unbounded by default: every source of a

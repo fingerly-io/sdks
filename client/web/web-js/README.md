@@ -99,7 +99,8 @@ carries a single-use freshness ticket from the server, so a recorded report
 cannot be replayed. The ticket for the next report comes back with each answer
 and is held in memory only; when none is held, a small ticket request to the
 same path runs in parallel with collection. The report waits for it at most
-2 seconds from when the request started, and if it fails or answers later the
+2 seconds from when the request started (a quarter of a second after a
+collection that took longer), and if it fails or answers later the
 report is sent without a ticket. When the SDK key asks for proof of work, the SDK solves it in
 a Worker (or in short time slices when the page's Content Security Policy
 refuses `blob:` workers) within 1500 ms, starting as soon as the ticket arrives.

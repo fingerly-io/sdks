@@ -57,7 +57,8 @@ package for you.
   `next_ticket` is held in memory for the next report; only when none is held
   (or it has 10 seconds or less left) does the SDK ask for one, on the same
   path as reports and in parallel with collection. The report waits for it at
-  most `TICKET_WAIT_MAX_MS` (2000 ms) from when the request started; a failed
+  most `TICKET_WAIT_MAX_MS` (2000 ms) from when the request started, or
+  `TICKET_READ_GRACE_MS` (250 ms) after a collection that took longer; a failed
   or later ticket never fails `identify()`: the report goes without one and a
   late ticket is held for the next report.
   Tickets are never written to storage. A custom `Transport` opts in by

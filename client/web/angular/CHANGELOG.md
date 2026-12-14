@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- Uses @fingerly/web-js 0.7.1. No change of its own.
+
 ## 0.7.0
 
 - Uses @fingerly/web-js 0.7.0. No change of its own.
