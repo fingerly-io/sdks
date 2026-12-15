@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { detect, installArgs } from '../lib/detect.js'
 
@@ -9,6 +9,7 @@ const project = (files) => {
   const dir = mkdtempSync(join(tmpdir(), 'fingerly-cli-'))
   mkdirSync(join(dir, '.git'))
   for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true })
     writeFileSync(join(dir, name), typeof content === 'string' ? content : JSON.stringify(content))
   }
   return dir
@@ -47,4 +48,37 @@ test('no project is not a project', () => {
 test('npm installs, the others add', () => {
   assert.deepEqual(installArgs('npm', ['a']), ['install', 'a'])
   assert.deepEqual(installArgs('yarn', ['a']), ['add', 'a'])
+})
+
+const PUBSPEC = 'dependencies:\n  flutter:\n    sdk: flutter\n'
+
+test('a Flutter app is installed into with flutter, once', () => {
+  const found = detect(project({ 'pubspec.yaml': PUBSPEC }))
+  assert.equal(found.name, 'Flutter')
+  assert.deepEqual(installArgs(found.manager, found.packages), ['pub', 'add', 'fingerly_flutter'])
+  assert.deepEqual(detect(project({ 'pubspec.yaml': `${PUBSPEC}  fingerly_flutter: ^0.5.1\n` })).packages, [])
+})
+
+test('a Dart package without Flutter is not a Flutter app', () => {
+  assert.equal(detect(project({ 'pubspec.yaml': 'name: server\n' })), null)
+})
+
+test('native apps get the lines to add, also next to a Gemfile', () => {
+  const android = detect(project({ 'build.gradle.kts': 'plugins { alias(libs.plugins.android.application) apply false }', Gemfile: '' }))
+  assert.equal(android.name, 'Android')
+  assert.ok(android.lines.length)
+  const ios = detect(project({ 'App.xcodeproj/project.pbxproj': '', Gemfile: '' }))
+  assert.equal(ios.name, 'iOS')
+  assert.ok(ios.lines.length)
+})
+
+test('a Gradle project that is not Android is a Java one', () => {
+  assert.equal(detect(project({ 'build.gradle.kts': 'plugins { java }' })).name, 'Java')
+})
+
+test('the ios and android directories belong to the app around them', () => {
+  const dir = project({ 'package.json': { dependencies: { react: '19', 'react-native': '0.80' } }, 'ios/App.xcodeproj/project.pbxproj': '' })
+  const found = detect(join(dir, 'ios'))
+  assert.equal(found.name, 'React Native')
+  assert.equal(found.dir, dir)
 })

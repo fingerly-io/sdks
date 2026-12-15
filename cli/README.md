@@ -6,9 +6,9 @@ Adds the right [Fingerly](https://fingerly.io) SDK to your project.
 npx fingerly
 ```
 
-It looks at the current directory, names the stack it found, and asks before it installs the packages that stack needs with your own package manager. Then it points to the guide for the rest. It changes nothing else, never reads `.env` files, and sends nothing to Fingerly.
+It looks at the current directory, names the stack it found, and asks before it installs the packages that stack needs with your own package manager. Then it helps with the rest: a prompt for your coding agent, or the guide for your framework. It changes nothing else in your project, never reads `.env` files, and sends nothing to Fingerly.
 
-Next.js, React, Nuxt, Vue, Svelte, SvelteKit, Angular, React Native, plain JavaScript and Node.js servers are installed. For Python, Go, Java, PHP, Ruby, Rust, Swift and Flutter it names the guide to follow.
+Next.js, React, Nuxt, Vue, Svelte, SvelteKit, Angular, React Native, Expo, Flutter, plain JavaScript and Node.js servers are installed. For native Android and iOS apps it shows the lines to add, and for Python, Go, Java, PHP, Ruby and Rust the guide to follow.
 
 | Option | |
 | --- | --- |

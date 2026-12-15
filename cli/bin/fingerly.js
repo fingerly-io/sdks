@@ -1,27 +1,30 @@
 #!/usr/bin/env node
 // npx fingerly: finds the stack in the current directory, installs the Fingerly
-// packages it needs, and says what is left to do. It changes nothing else: it
-// reads no .env file, and it sends nothing anywhere.
-import { spawnSync } from 'node:child_process'
+// packages it needs, and helps with the next step. It changes nothing else: it
+// reads no .env file, and it sends nothing to Fingerly.
 import { readFileSync } from 'node:fs'
-import { createInterface } from 'node:readline/promises'
-import * as util from 'node:util'
+import { parseArgs } from 'node:util'
 import { detect, installArgs } from '../lib/detect.js'
+import { copy, open, run } from '../lib/system.js'
+import { accent, bold, dim, end, fail, interactive, intro, link, select, spin, step } from '../lib/ui.js'
 
-// styleText arrived in Node 20.12. Older versions, and pipes, get plain text.
-const paint = (format, text) => (util.styleText && process.stdout.isTTY && !process.env.NO_COLOR ? util.styleText(format, text) : text)
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const PROMPT = 'Add Fingerly to my app: https://fingerly.io/get-started.md'
+const DASHBOARD = 'https://dashboard.fingerly.io'
 
-const HELP = `Usage: npx fingerly [options]
+const HELP = `
+${bold('Usage')}  npx fingerly ${dim('[options]')}
 
-Finds your stack and installs the Fingerly SDK for it.
+Finds your stack and adds the right Fingerly SDK.
 
-  -y, --yes      install without asking
-  --dry-run      show what would be installed, and stop
-  -v, --version  print the version
-  -h, --help     print this help`
+  ${accent('-y, --yes')}      Install without asking
+  ${accent('--dry-run')}      Show what would be installed, and stop
+  ${accent('-v, --version')}  Print the version
+  ${accent('-h, --help')}     Print this help
+`
 
 async function main() {
-  const { values } = util.parseArgs({
+  const { values } = parseArgs({
     options: {
       yes: { type: 'boolean', short: 'y' },
       'dry-run': { type: 'boolean' },
@@ -30,55 +33,85 @@ async function main() {
     },
   })
   if (values.help) return console.log(HELP)
-  if (values.version) {
-    return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)
-  }
+  if (values.version) return console.log(version)
 
-  console.log(`\n${paint('bold', 'Fingerly')}\n`)
+  await intro('Fingerly', ['Know the device behind every session.', `v${version}`])
+
   const project = detect(process.cwd())
   if (!project) {
-    console.error('No project found here. Run this in the directory of your app.')
+    fail('No project here', [process.cwd()])
+    end('Run this in the directory of your app.')
     process.exitCode = 1
     return
   }
-  console.log(`  Found     ${project.name}`)
-  if (project.installed.length) console.log(`  Has       ${project.installed.join(', ')}`)
+  step(`Found ${bold(project.name)}`, [dim(project.source)])
 
-  if (project.packages.length) {
-    const args = installArgs(project.manager, project.packages)
-    const command = [project.manager, ...args].join(' ')
-    console.log(`  Installs  ${command}\n`)
-    if (values['dry-run']) return
+  if (project.installed.length) step('Already installed', project.installed.map((name) => accent(name)))
+  if (project.packages.length && !(await install(project, values))) return
+  if (project.lines) {
+    const pad = Math.max(...project.lines.map(([where]) => where.length))
+    step('Add these to your project', project.lines.map(([where, line]) => `${dim(where.padEnd(pad))}  ${accent(line)}`))
+  }
+  if (values['dry-run']) return end('Nothing was changed.')
 
-    if (!values.yes) {
-      if (!process.stdin.isTTY) return console.log('Nothing was installed. Run again with --yes to install.')
-      const prompt = createInterface({ input: process.stdin, output: process.stdout })
-      const answer = await prompt.question('Install now? (Y/n) ')
-      prompt.close()
-      if (!/^(y|yes)?$/i.test(answer.trim())) return console.log('Nothing was installed.')
+  await next(project, values)
+}
+
+/** Installs what is missing. False when the run ends here. */
+async function install(project, values) {
+  const { manager, packages } = project
+  const command = [manager, ...installArgs(manager, packages)].join(' ')
+  const pad = Math.max(...packages.map((name) => name.length))
+  step(
+    values['dry-run'] ? 'Would install' : 'Ready to install',
+    packages.map((name) => `${accent(name.padEnd(pad))}  ${dim(name === '@fingerly/node' ? 'reads results on your server' : 'identifies visitors in your app')}`),
+  )
+  if (values['dry-run']) return true
+
+  if (!values.yes) {
+    if (!interactive) {
+      end('Nothing was installed. Run again with --yes to install.')
+      return false
     }
-    // Package managers are .cmd files on Windows, which need a shell. Every
-    // argument is a constant from lib/detect.js.
-    const result = spawnSync(project.manager, args, { stdio: 'inherit', shell: process.platform === 'win32' })
-    if (result.status !== 0) {
-      console.error(`\n${command} did not finish.${result.error ? ` ${result.error.message}` : ''}`)
-      process.exitCode = result.status || 1
-      return
+    const go = await select(`Install with ${manager}?`, [
+      { label: 'Yes', hint: command, value: true, key: 'y' },
+      { label: 'No', hint: 'leave the project as it is', value: false, key: 'n' },
+    ])
+    if (!go) {
+      step('When you are ready', [accent(command)])
+      end('Nothing was installed.')
+      return false
     }
-    if (project.after) console.log(`\nFor iOS, also run: ${project.after}`)
-  } else if (values['dry-run']) {
-    return
   }
 
-  console.log(`
-${paint('bold', 'Next')}
+  const { result, took } = await spin(`Installing with ${manager}`, () => run(manager, installArgs(manager, packages), { cwd: project.dir }))
+  if (result.code !== 0) {
+    fail(`${command} did not finish`, result.output.trim().split('\n').slice(-12))
+    end('Fix the error above, then run this again.')
+    process.exitCode = result.code || 1
+    return false
+  }
+  step(`Installed ${dim(`in ${took}`)}`, project.notes)
+  return true
+}
 
-  1. Create a free development key: ${paint('cyan', 'https://dashboard.fingerly.io')}
-  2. Follow the guide:              ${paint('cyan', project.guide)}
-
-  Or paste this into your coding agent:
-  ${paint('bold', 'Add Fingerly to my app: https://fingerly.io/get-started.md')}
-`)
+/** The part a tool cannot do alone: keys, and the code around them. */
+async function next(project, values) {
+  if (interactive && !values.yes) {
+    const choice = await select('How do you want to finish?', [
+      { label: 'With my coding agent', hint: 'copies a prompt to paste', value: 'agent' },
+      { label: 'With the guide', hint: `opens the ${project.name} guide`, value: 'guide' },
+      { label: 'On my own', hint: 'prints the links', value: 'links' },
+    ])
+    if (choice === 'agent' && (await copy(PROMPT))) step('Prompt copied', ['Paste it into your coding agent.'])
+    if (choice === 'guide') await open(project.guide)
+  }
+  step('Next steps', [
+    `${dim('Free key')}  ${link(DASHBOARD)}`,
+    `${dim('Guide')}     ${link(project.guide)}`,
+    `${dim('Prompt')}    ${PROMPT}`,
+  ])
+  end('Development keys are free, so try it before you decide anything.')
 }
 
 main().catch((error) => {
