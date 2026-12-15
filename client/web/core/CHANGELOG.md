@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- The npm page describes the package and links to its documentation. No code
+  change.
+
 ## 0.7.1
 
 - A report gives its ticket `TICKET_READ_GRACE_MS` (250 ms) after a

@@ -1,6 +1,6 @@
 {
   "name": "@fingerly/core",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "publishConfig": { "access": "public" },
   "description": "Framework-agnostic core of the Fingerly device fingerprinting SDKs",
   "homepage": "https://docs.fingerly.io/docs/sdks",

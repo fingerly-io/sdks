@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- The npm page describes the package and links to its documentation. No code
+  change.
+
 ## 0.7.1
 
 - Uses @fingerly/core 0.7.1: a ticket that came back during a long collection
