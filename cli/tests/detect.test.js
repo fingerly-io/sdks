@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { detect, installArgs } from '../lib/detect.js'
+
+const project = (files) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fingerly-cli-'))
+  mkdirSync(join(dir, '.git'))
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(dir, name), typeof content === 'string' ? content : JSON.stringify(content))
+  }
+  return dir
+}
+
+test('a framework wins over the library it is built on', () => {
+  const found = detect(project({ 'package.json': { dependencies: { react: '19', next: '16' } } }))
+  assert.equal(found.name, 'Next.js')
+  assert.deepEqual(found.packages, ['@fingerly/next', '@fingerly/node'])
+})
+
+test('what is installed already is not installed again', () => {
+  const found = detect(project({ 'package.json': { dependencies: { next: '16', '@fingerly/next': '0.7.1' } } }))
+  assert.deepEqual(found.packages, ['@fingerly/node'])
+  assert.deepEqual(found.installed, ['@fingerly/next'])
+})
+
+test('a package in a monorepo uses the package manager of its root', () => {
+  const root = project({ 'pnpm-lock.yaml': '' })
+  const app = join(root, 'apps', 'web')
+  mkdirSync(app, { recursive: true })
+  writeFileSync(join(app, 'package.json'), JSON.stringify({ dependencies: { vue: '3' } }))
+  assert.equal(detect(app).manager, 'pnpm')
+})
+
+test('a server app with a package.json for its assets is named by its server', () => {
+  const found = detect(project({ 'package.json': { devDependencies: { vite: '7' } }, 'composer.json': '{}' }))
+  assert.equal(found.name, 'PHP')
+  assert.deepEqual(found.packages, [])
+})
+
+test('no project is not a project', () => {
+  assert.equal(detect(project({})), null)
+})
+
+test('npm installs, the others add', () => {
+  assert.deepEqual(installArgs('npm', ['a']), ['install', 'a'])
+  assert.deepEqual(installArgs('yarn', ['a']), ['add', 'a'])
+})

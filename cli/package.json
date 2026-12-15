@@ -1,0 +1,16 @@
+{
+  "name": "fingerly",
+  "version": "0.1.0",
+  "publishConfig": { "access": "public" },
+  "description": "Add the right Fingerly SDK to your project",
+  "license": "Apache-2.0",
+  "repository": {"type": "git", "url": "https://github.com/fingerly-io/sdks.git", "directory": "cli"},
+  "homepage": "https://fingerly.io",
+  "type": "module",
+  "bin": { "fingerly": "bin/fingerly.js" },
+  "files": ["bin", "lib"],
+  "engines": { "node": ">=18.16" },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

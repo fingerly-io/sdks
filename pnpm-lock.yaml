@@ -12,6 +12,8 @@ importers:
         specifier: ^2.0.0
         version: 2.10.12
 
+  cli: {}
+
   client/mobile/lynx:
     dependencies:
       '@fingerly/types':

@@ -25,6 +25,7 @@ const registry = process.env.NPM_REGISTRY_URL ?? 'https://registry.npmjs.org'
 const repository = 'https://github.com/fingerly-io/sdks.git'
 
 const dirs = [
+  'cli',
   'client/web/types',
   'client/web/core',
   'client/web/web-js',

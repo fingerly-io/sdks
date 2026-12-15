@@ -1,4 +1,5 @@
 packages:
+  - "cli"
   - "client/web/*"
   - "client/mobile/react-native"
   - "client/mobile/lynx"
