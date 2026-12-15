@@ -25,11 +25,26 @@ const JS_STACKS = [
 const PLAIN_WEB = { name: 'JavaScript', packages: ['@fingerly/web-js'], guide: 'quick-start' }
 
 // Gradle and Xcode projects are edited by their owners, not by a tool: these
-// are the lines to add. Any later release works in their place.
-const ANDROID_LINES = [
+// are the lines to add.
+const androidLines = (version) => [
   ['settings.gradle.kts', 'maven { url = uri("https://maven.fingerly.io") }'],
-  ['app/build.gradle.kts', 'implementation("io.fingerly:fingerly:0.5.2")'],
+  ['app/build.gradle.kts', `implementation("io.fingerly:fingerly:${version}")`],
 ]
+const ANDROID_REPOSITORY = 'https://maven.fingerly.io/io/fingerly/fingerly/maven-metadata.xml'
+/** The release to show when the repository cannot be asked. Gradle offers the newer ones from there. */
+const KNOWN_ANDROID = '0.5.2'
+
+/** The newest Android release, from the repository Gradle will download it from. */
+export async function latestAndroid(url = ANDROID_REPOSITORY) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(3000) })
+    const found = response.ok && (await response.text()).match(/<release>(\d+\.\d+\.\d+)<\/release>/)
+    return found ? found[1] : KNOWN_ANDROID
+  } catch {
+    return KNOWN_ANDROID
+  }
+}
+
 const XCODE_LINES = [
   ['Xcode', 'File > Add Package Dependencies'],
   ['Package', 'https://github.com/fingerly-io/sdk-ios'],
@@ -97,11 +112,11 @@ function mobileStack(dir) {
   const gradle = ['build.gradle.kts', 'build.gradle', 'app/build.gradle.kts', 'app/build.gradle'].find((file) =>
     /com\.android\.|plugins\.android\b/.test(read(dir, file)),
   )
-  if (gradle) return native('Android', gradle, 'device-fingerprinting-android', ANDROID_LINES)
+  if (gradle) return native('Android', gradle, 'device-fingerprinting-android', async () => androidLines(await latestAndroid()))
 
   const xcode = readdirSync(dir).find((file) => /\.(xcodeproj|xcworkspace)$/.test(file))
-  if (xcode) return native('iOS', xcode, 'device-fingerprinting-ios', XCODE_LINES)
-  if (existsSync(join(dir, 'Package.swift'))) return native('Swift package', 'Package.swift', 'device-fingerprinting-ios', SWIFTPM_LINES)
+  if (xcode) return native('iOS', xcode, 'device-fingerprinting-ios', async () => XCODE_LINES)
+  if (existsSync(join(dir, 'Package.swift'))) return native('Swift package', 'Package.swift', 'device-fingerprinting-ios', async () => SWIFTPM_LINES)
   return null
 }
 
@@ -109,7 +124,7 @@ const otherStack = ({ name, file, guide }) => ({ name, source: file, packages: [
 
 /**
  * What to do in `dir`: the stack, the packages still missing or the lines to
- * add by hand, and the guide to follow. `dir` in the answer is where to
+ * add by hand (`lines` resolves to them), and the guide to follow. `dir` in the answer is where to
  * install. Null when there is no project here.
  */
 export function detect(dir) {

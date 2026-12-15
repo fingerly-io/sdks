@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // npx fingerly: finds the stack in the current directory, installs the Fingerly
 // packages it needs, and helps with the next step. It changes nothing else: it
-// reads no .env file, and it sends nothing to Fingerly.
+// reads no .env file, and it sends nothing about the project anywhere.
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { detect, installArgs } from '../lib/detect.js'
@@ -49,8 +49,9 @@ async function main() {
   if (project.installed.length) step('Already installed', project.installed.map((name) => accent(name)))
   if (project.packages.length && !(await install(project, values))) return
   if (project.lines) {
-    const pad = Math.max(...project.lines.map(([where]) => where.length))
-    step('Add these to your project', project.lines.map(([where, line]) => `${dim(where.padEnd(pad))}  ${accent(line)}`))
+    const lines = await project.lines()
+    const pad = Math.max(...lines.map(([where]) => where.length))
+    step('Add these to your project', lines.map(([where, line]) => `${dim(where.padEnd(pad))}  ${accent(line)}`))
   }
   if (values['dry-run']) return end('Nothing was changed.')
 

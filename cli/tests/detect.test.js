@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { detect, installArgs } from '../lib/detect.js'
+import { detect, installArgs, latestAndroid } from '../lib/detect.js'
 
 const project = (files) => {
   const dir = mkdtempSync(join(tmpdir(), 'fingerly-cli-'))
@@ -63,13 +63,13 @@ test('a Dart package without Flutter is not a Flutter app', () => {
   assert.equal(detect(project({ 'pubspec.yaml': 'name: server\n' })), null)
 })
 
-test('native apps get the lines to add, also next to a Gemfile', () => {
+test('native apps get the lines to add, also next to a Gemfile', async () => {
   const android = detect(project({ 'build.gradle.kts': 'plugins { alias(libs.plugins.android.application) apply false }', Gemfile: '' }))
   assert.equal(android.name, 'Android')
-  assert.ok(android.lines.length)
+  assert.equal(typeof android.lines, 'function')
   const ios = detect(project({ 'App.xcodeproj/project.pbxproj': '', Gemfile: '' }))
   assert.equal(ios.name, 'iOS')
-  assert.ok(ios.lines.length)
+  assert.equal((await ios.lines()).length, 2)
 })
 
 test('a Gradle project that is not Android is a Java one', () => {
@@ -81,4 +81,11 @@ test('the ios and android directories belong to the app around them', () => {
   const found = detect(join(dir, 'ios'))
   assert.equal(found.name, 'React Native')
   assert.equal(found.dir, dir)
+})
+
+test('the Android line has the newest release, and a known one when it cannot be asked', async () => {
+  const xml = (release) => `data:text/xml,<metadata><versioning><release>${release}</release></versioning></metadata>`
+  assert.equal(await latestAndroid(xml('9.8.7')), '9.8.7')
+  assert.match(await latestAndroid(xml('") } evil(')), /^\d+\.\d+\.\d+$/)
+  assert.match(await latestAndroid('http://127.0.0.1:1/'), /^\d+\.\d+\.\d+$/)
 })
