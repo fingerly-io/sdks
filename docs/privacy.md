@@ -488,7 +488,7 @@ infrastructure with the same data minimization guarantees.
 | Per-visitor daily aggregates (`agg_visitor_day`, filtered to `visitor_id != ''`) | 180 days |
 | Aggregate analytics (`agg_*_15m` / `_hour` hot tiers, `agg_*_day` cold tiers) | 45–100 days (hot), 800 days (daily totals) |
 | Short-term velocity HMAC state (Velocity Redis + ClickHouse 5m rollups) | 10 minutes in Redis, 8 days in ClickHouse |
-| Device continuity records for linking one phone's windows (§2.1) | 1 hour for the clocks, 4 hours for when the phone was started, 24 hours for the touch number, the digest of the phone's IPv6 address and visit counts, 72 hours per household network |
+| Device continuity records for linking one phone's windows (§2.1) | 1 to 24 hours for what comes from the readings, 24 hours for the digest of the phone's IPv6 address and visit counts, 72 hours per household network |
 | Visitor identity index (`visitor_identities`, `visitor_keys`, including the project-scoped key derived from Android `ssaid_digest`) | 180 days after `last_seen`, swept hourly, or at once on visitor erasure |
 | Mobile hardware attestation key tables (`apple_app_attest_keys`, `android_attestation_keys`) | 24-hour active lease on Android (`expires_at`); rows swept 180 days after `last_seen_at` and purged immediately on organisation/project deletion (never linked to `visitor_id`) |
 | Sealed Apple DeviceCheck tokens (when `device_check_enabled: true`) | At most 1 hour in Redis (`att:dc:hold:*`), never archived |

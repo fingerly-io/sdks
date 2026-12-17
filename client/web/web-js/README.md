@@ -330,8 +330,8 @@ form.addEventListener('submit', async () => {
 - A returning iPhone keeps its visitor ID through one signed value in
   `localStorage`, under the single key `__fingerly_mark__`.
 - Its normal and private windows can answer with one visitor ID, in either
-  order. `visitorConfidence` is then at most 75. Treat it as a strong hint: do
-  not block or sign anyone in on it alone.
+  order. `visitorConfidence` is then at most 99. At 75 or less, treat it as a
+  strong hint: do not block or sign anyone in on it alone.
 - When the windows cannot be linked, a private one gets a new visitor ID or
   none. The risk score is answered either way.
 - Load the SDK with the page and call `identify()` when the visitor acts. A page
