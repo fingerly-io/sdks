@@ -55,11 +55,11 @@ this package.
    ```tsx
    // main.tsx
    import { createRoot } from 'react-dom/client'
-   import { FingerlyProvider } from '@fingerly/react'
+   import { ConsentState, FingerlyProvider } from '@fingerly/react'
 
    createRoot(document.getElementById('root')!).render(
-     // consent="granted" only once you have consent (or know none is required here; see Consent below)
-     <FingerlyProvider apiKey="fly_pk_production_…" consent="granted">
+     // ConsentState.Granted only once you have consent (or know none is required here; see Consent below)
+     <FingerlyProvider apiKey="fly_pk_production_…" consent={ConsentState.Granted}>
        <App />
      </FingerlyProvider>,
    )
@@ -285,7 +285,7 @@ consent tool says now: `useIdentify({ immediate: true })` and `suspend` wait,
 and the client is not even built.
 
 ```tsx
-<FingerlyProvider apiKey="fly_pk_production_…" consent={accepted ? 'granted' : 'pending'}>
+<FingerlyProvider apiKey="fly_pk_production_…" consent={accepted ? ConsentState.Granted : ConsentState.Pending}>
 ```
 
 Changing the prop to `granted` starts the identification that was waiting, once,
@@ -294,10 +294,10 @@ the store, or on the client, instead:
 
 ```tsx
 const fingerly = useFingerly()
-fingerly.setConsent('granted')             // from the consent tool's callback
+fingerly.setConsent(ConsentState.Granted)             // from the consent tool's callback
 
 const client = await fingerly.client()
-client.setConsent('denied')                // the same, on the client itself
+client.setConsent(ConsentState.Denied)                // the same, on the client itself
 ```
 
 - `consent`: `'pending'` (the default), `'granted'` or `'denied'`. A provider
@@ -324,7 +324,7 @@ templates) and pass that path as `endpoints`, a string or an array compared by
 its contents:
 
 ```tsx
-<FingerlyProvider apiKey="fly_pk_production_…" endpoints="/k7x2qm4a" consent="granted">
+<FingerlyProvider apiKey="fly_pk_production_…" endpoints="/k7x2qm4a" consent={ConsentState.Granted}>
 ```
 
 The proxy is mounted by a server SDK: see
@@ -505,12 +505,13 @@ collection needs a secure context, and `file://` is not one.
 Types ship with the package. `FingerlyProviderProps`, `FingerlyReactOptions`,
 `FingerlyState`, `FingerlyStore`, `IdentifyAnswer`, `UseIdentifyOptions` and
 `UseIdentifyReturn` are exported, together with the types you receive and pass
-(`IdentifyResult`, `IdentifyOptions`, `CollectOptions`, `ConsentState`,
-`IncognitoDetection`, `AgentDetection`, `SuspectLevel`, `SignalReport`, `SignalOutcome`,
-`SignalStatus`, `IntegrityReport`, `Lie` and `Confidence`). The values
-`ConsentError`, `TransportError`, `FingerlyServerError`, `createFingerlyStore`
-and `FingerlyContext` are exported for `instanceof` checks and tests. The
-package is side-effect free.
+(`IdentifyResult`, `IdentifyOptions`, `CollectOptions`, `SignalReport`,
+`SignalOutcome`, `SignalStatus`, `IntegrityReport` and `Lie`). The named values
+`ConsentState`, `Continuity`, `IncognitoDetection`, `AgentDetection`,
+`SuspectLevel` and `Confidence` are exported both as a type and as an object,
+so `ConsentState.Granted` works. The values `ConsentError`, `TransportError`,
+`FingerlyServerError`, `createFingerlyStore` and `FingerlyContext` are exported
+for `instanceof` checks and tests. The package is side-effect free.
 
 ## Requirements
 

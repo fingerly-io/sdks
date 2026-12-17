@@ -55,12 +55,12 @@ this package.
    ```ts
    // main.ts
    import { createApp } from 'vue'
-   import { createFingerly } from '@fingerly/vue'
+   import { ConsentState, createFingerly } from '@fingerly/vue'
    import App from './App.vue'
 
    createApp(App)
-     // consent: 'granted' only once you have consent (or know none is required here; see Consent below)
-     .use(createFingerly({ apiKey: 'fly_pk_production_…', consent: 'granted' }))
+     // ConsentState.Granted only once you have consent (or know none is required here; see Consent below)
+     .use(createFingerly({ apiKey: 'fly_pk_production_…', consent: ConsentState.Granted }))
      .mount('#app')
    ```
 
@@ -267,17 +267,17 @@ once your consent banner is accepted: until then `useIdentify({ immediate: true 
 waits, and the client is not even built.
 
 ```ts
-app.use(createFingerly({ apiKey: 'fly_pk_production_…', consent: 'pending' }))
+app.use(createFingerly({ apiKey: 'fly_pk_production_…', consent: ConsentState.Pending }))
 ```
 
 Then set it from wherever your consent tool reports the answer:
 
 ```ts
 const fingerly = useFingerly()             // or this.$fingerly
-fingerly.setConsent('granted')             // from the consent tool's callback
+fingerly.setConsent(ConsentState.Granted)             // from the consent tool's callback
 
 const client = await fingerly.client()
-client.setConsent('denied')                // the same, on the client itself
+client.setConsent(ConsentState.Denied)                // the same, on the client itself
 ```
 
 - `consent`: `'pending'` (the default), `'granted'` or `'denied'`, an option to
@@ -305,7 +305,7 @@ templates) and pass that path as `endpoints`, a string or an array compared by
 its contents:
 
 ```ts
-createFingerly({ apiKey: 'fly_pk_production_…', endpoints: '/k7x2qm4a', consent: 'granted' })
+createFingerly({ apiKey: 'fly_pk_production_…', endpoints: '/k7x2qm4a', consent: ConsentState.Granted })
 ```
 
 The proxy is mounted by a server SDK: see
@@ -495,12 +495,14 @@ collection needs a secure context, and `file://` is not one.
 Types ship with the package. `FingerlyVueOptions`, `FingerlyContext`,
 `FingerlyState`, `ReadonlyState`, `IdentifyAnswer`, `UseIdentifyOptions` and
 `UseIdentifyReturn` are exported, together with the types you receive and pass
-(`IdentifyResult`, `IdentifyOptions`, `CollectOptions`, `ConsentState`,
-`IncognitoDetection`, `AgentDetection`, `SuspectLevel`, `SignalReport`, `SignalOutcome`,
-`SignalStatus`, `IntegrityReport`, `Lie` and `Confidence`). `this.$fingerly`
-is typed on Vue's component properties. The values `ConsentError`,
-`TransportError`, `FingerlyServerError` and `fingerlyKey` (the injection key) are
-exported too. The package is side-effect free.
+(`IdentifyResult`, `IdentifyOptions`, `CollectOptions`, `SignalReport`,
+`SignalOutcome`, `SignalStatus`, `IntegrityReport` and `Lie`). The named values
+`ConsentState`, `Continuity`, `IncognitoDetection`, `AgentDetection`,
+`SuspectLevel` and `Confidence` are exported both as a type and as an object,
+so `ConsentState.Granted` works. `this.$fingerly` is typed on Vue's component
+properties. The values `ConsentError`, `TransportError`, `FingerlyServerError`
+and `fingerlyKey` (the injection key) are exported too. The package is
+side-effect free.
 
 ## Requirements
 

@@ -53,12 +53,12 @@ helps you protect signups, logins and payments from fraud and abuse.
    ```svelte
    <!-- +layout.svelte, or your root component -->
    <script lang="ts">
-     import { setupFingerly } from '@fingerly/svelte'
+     import { ConsentState, setupFingerly } from '@fingerly/svelte'
 
      let { children } = $props()
 
-     // consent: 'granted' only once you have consent (or know none is required here; see Consent below)
-     setupFingerly({ apiKey: 'fly_pk_production_…', endpoints: '/k7x2qm4a', consent: 'granted' })
+     // ConsentState.Granted only once you have consent (or know none is required here; see Consent below)
+     setupFingerly({ apiKey: 'fly_pk_production_…', endpoints: '/k7x2qm4a', consent: ConsentState.Granted })
    </script>
 
    {@render children()}
@@ -271,16 +271,16 @@ consent banner is accepted: until then `useIdentify({ immediate: true })`
 waits, and the client is not even built.
 
 ```ts
-const fingerly = setupFingerly({ apiKey: 'fly_pk_production_…', consent: 'pending' })
+const fingerly = setupFingerly({ apiKey: 'fly_pk_production_…', consent: ConsentState.Pending })
 ```
 
 Then set it from wherever your consent tool reports the answer:
 
 ```ts
-fingerly.setConsent('granted')             // from the consent tool's callback
+fingerly.setConsent(ConsentState.Granted)             // from the consent tool's callback
 
 const client = await fingerly.client()
-client.setConsent('denied')                // the same, on the client itself
+client.setConsent(ConsentState.Denied)                // the same, on the client itself
 ```
 
 - `consent`: `'pending'` (the default), `'granted'` or `'denied'`, an option to
@@ -399,7 +399,7 @@ fingerly.isReady           // boolean:              finished, successfully or no
 fingerly.isSuspicious      // boolean | null:       UI hint only; true for medium or high, null when absent
 fingerly.identify()        // Promise<IdentifyAnswer>
 fingerly.refresh()         // Promise<IdentifyAnswer>
-fingerly.setConsent('granted')
+fingerly.setConsent(ConsentState.Granted)
 fingerly.client()          // Promise<FingerlyClient>
 ```
 
@@ -500,12 +500,13 @@ compiles, and `$state is not defined` at runtime.
 
 Types ship with the package. `Fingerly`, `FingerlyOptions`, `IdentifyAnswer`
 and `UseIdentifyOptions` are exported, together with the types you receive and
-pass (`IdentifyResult`, `IdentifyOptions`, `CollectOptions`, `ConsentState`,
-`IncognitoDetection`, `AgentDetection`, `SuspectLevel`, `SignalReport`, `SignalOutcome`,
-`SignalStatus`, `IntegrityReport`, `Lie` and `Confidence`). The values
-`ConsentError`, `TransportError`, `FingerlyServerError` and `FINGERLY_KEY` (the
-context key, for an advanced `getContext()`) are exported too. The package is
-side-effect free.
+pass (`IdentifyResult`, `IdentifyOptions`, `CollectOptions`, `SignalReport`,
+`SignalOutcome`, `SignalStatus`, `IntegrityReport` and `Lie`). The named values
+`ConsentState`, `Continuity`, `IncognitoDetection`, `AgentDetection`,
+`SuspectLevel` and `Confidence` are exported both as a type and as an object,
+so `ConsentState.Granted` works. The values `ConsentError`, `TransportError`,
+`FingerlyServerError` and `FINGERLY_KEY` (the context key, for an advanced
+`getContext()`) are exported too. The package is side-effect free.
 
 ## Requirements
 

@@ -439,8 +439,12 @@ the action prints the one it read.
 Types ship with the package, for both entries. The main entry exports
 `FingerlyNextProviderProps`, `FingerlyRequestIdProps`, `FingerlyReactOptions`,
 `FingerlyState`, `FingerlyStore`, `UseIdentifyOptions`, `UseIdentifyReturn`,
-`IdentifyAnswer`, `IdentifyOptions`, `IdentifyResult`, `IncognitoDetection`,
-`AgentDetection`, `ConsentState`, `SuspectLevel`, `SignalReport` and `Confidence`, and the values
+`IdentifyAnswer`, `IdentifyOptions`, `IdentifyResult` and `SignalReport`. It
+exports `ConsentState`, `Continuity`, `IncognitoDetection`, `AgentDetection`,
+`SuspectLevel` and `Confidence` both as a type and as an object: use
+`ConsentState.Granted` in a client component, and the string `"granted"` in a
+Server Component such as `app/layout.tsx`, which cannot read a client module's
+values. It also exports the values
 `FingerlyProvider`, `FingerlyRequestId`, `useIdentify`, `useFingerly`,
 `createFingerlyStore`, `ConsentError`, `TransportError`, `FingerlyServerError`
 and `REQUEST_ID_FIELD`. `@fingerly/next/server` exports `readRequestId`,

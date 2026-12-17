@@ -60,15 +60,15 @@ Using a framework? The `0.7.0` bindings wrap this package and install it for you
 3. **Load once, identify when it matters.**
 
    ```ts
-   import { load } from '@fingerly/web-js'
+   import { ConsentState, load } from '@fingerly/web-js'
 
    // A public SDK key from the dashboard. It is scoped to the origins you list,
    // which is what makes it safe to ship in the page.
    const fingerly = await load({ apiKey: 'fly_pk_production_…' })
 
-   // Later, from your consent tool, or pass consent: 'granted' to load() if you
+   // Later, from your consent tool, or pass consent: ConsentState.Granted to load() if you
    // already have consent or know none is required here (see Consent below).
-   fingerly.setConsent('granted')
+   fingerly.setConsent(ConsentState.Granted)
 
    // When the visitor does something worth protecting: sign-up, login, checkout.
    // The tag names this action; your backend checks it against the one it expects.
@@ -353,7 +353,7 @@ SDK at that path:
 const fingerly = await load({
   apiKey: 'fly_pk_production_…',
   endpoints: '/k7x2qm4a',
-  consent: 'granted',
+  consent: ConsentState.Granted,
 })
 ```
 

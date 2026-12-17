@@ -27,20 +27,17 @@ export { REQUEST_ID_FIELD } from './field-name.js'
 // reading an answer, and wrapping them to say so would only add a layer to
 // step through when something is wrong.
 export { useFingerly, useIdentify, createFingerlyStore, FingerlyServerError } from '@fingerly/react'
+// The named values, so an app compares with a constant without installing a
+// second package.
+export { AgentDetection, Confidence, ConsentState, Continuity, IncognitoDetection, SuspectLevel } from '@fingerly/react'
 export type {
   FingerlyReactOptions,
   FingerlyState,
   FingerlyStore,
   IdentifyAnswer,
-  AgentDetection,
-  Confidence,
-  ConsentState,
-  Continuity,
   IdentifyOptions,
   IdentifyResult,
-  IncognitoDetection,
   SignalReport,
-  SuspectLevel,
   UseIdentifyOptions,
   UseIdentifyReturn,
 } from '@fingerly/react'

@@ -51,11 +51,11 @@ payments from fraud and abuse.
 
    ```ts
    // app.config.ts
-   import { provideFingerly } from '@fingerly/angular'
+   import { ConsentState, provideFingerly } from '@fingerly/angular'
 
    export const appConfig: ApplicationConfig = {
-     // consent: 'granted' only once you have consent (or know none is required here; see Consent below)
-     providers: [provideFingerly({ apiKey: 'fly_pk_production_…', consent: 'granted' })],
+     // ConsentState.Granted only once you have consent (or know none is required here; see Consent below)
+     providers: [provideFingerly({ apiKey: 'fly_pk_production_…', consent: ConsentState.Granted })],
    }
    ```
 
@@ -267,7 +267,7 @@ needs their consent first, provide it with `consent: 'pending'`, the default:
 `injectIdentify({ immediate: true })` waits, and the client is not even built.
 
 ```ts
-provideFingerly({ apiKey: 'fly_pk_production_…', consent: 'pending' })
+provideFingerly({ apiKey: 'fly_pk_production_…', consent: ConsentState.Pending })
 ```
 
 Then set it from wherever your consent tool reports the answer:
@@ -305,7 +305,7 @@ templates) and pass that path as `endpoints`, a string or an array compared by
 its contents:
 
 ```ts
-provideFingerly({ apiKey: 'fly_pk_production_…', endpoints: '/k7x2qm4a', consent: 'granted' })
+provideFingerly({ apiKey: 'fly_pk_production_…', endpoints: '/k7x2qm4a', consent: ConsentState.Granted })
 ```
 
 The proxy is mounted by a server SDK: see
@@ -383,7 +383,7 @@ fingerly.isReady()           // boolean:              finished, successfully or 
 fingerly.isSuspicious()      // boolean | null:       UI hint only; true for medium or high, null when absent
 fingerly.identify()          // Promise<IdentifyAnswer>
 fingerly.refresh()           // Promise<IdentifyAnswer>
-fingerly.setConsent('granted')
+fingerly.setConsent(ConsentState.Granted)
 ```
 
 Signals, not observables: a template reads `fingerly.isLoading()` and
@@ -486,12 +486,13 @@ the client to inspect one.
 Types ship with the package. `Fingerly`, `FingerlyOptions`,
 `InjectIdentifyOptions` and `IdentifyAnswer` are exported, together with the
 types you receive or pass (`IdentifyResult`, `IdentifyOptions`,
-`CollectOptions`, `ConsentState`, `IncognitoDetection`, `AgentDetection`, `SuspectLevel`,
-`SignalReport`, `SignalOutcome`, `SignalStatus`, `IntegrityReport`, `Lie` and
-`Confidence`). The values `provideFingerly`, `injectFingerly`, `injectIdentify`,
-`createFingerly`, `FINGERLY`, `FINGERLY_OPTIONS`, `ConsentError`,
-`TransportError` and `FingerlyServerError` are exported too. The package is
-side-effect free.
+`CollectOptions`, `SignalReport`, `SignalOutcome`, `SignalStatus`,
+`IntegrityReport` and `Lie`). The named values `ConsentState`, `Continuity`,
+`IncognitoDetection`, `AgentDetection`, `SuspectLevel` and `Confidence` are
+exported both as a type and as an object, so `ConsentState.Granted` works. The
+values `provideFingerly`, `injectFingerly`, `injectIdentify`, `createFingerly`,
+`FINGERLY`, `FINGERLY_OPTIONS`, `ConsentError`, `TransportError` and
+`FingerlyServerError` are exported too. The package is side-effect free.
 
 ## Requirements
 
