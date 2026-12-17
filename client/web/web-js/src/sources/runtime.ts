@@ -22,6 +22,13 @@ const RFP_SHARED_KEY = 'rfpCanvasBlocked'
 const GECKO_PROBE_MAX_MS = 2.8
 const GECKO_SPIN_GUARD = 250_000
 
+/**
+ * Ticks looked at before a jump counts as a clamp. A page that lost the
+ * processor for a moment sees a jump too, but a clamped clock never shows the
+ * `1ms` tick that follows it.
+ */
+const GECKO_PROBE_TICKS = 3
+
 /** Clamped resolution reported when `performance.now()` did not advance within `~3ms`. */
 const CLAMPED_STALL_RESOLUTION_MS = 16.67
 
@@ -30,8 +37,9 @@ function roundResolution(ms: number): number {
 }
 
 /**
- * Bounded `2.5ms–3.0ms` single-tick `performance.now()` clamping probe run ONLY
- * on Gecko (`engine === 'gecko'`).
+ * Bounded `performance.now()` clamping probe run ONLY on Gecko
+ * (`engine === 'gecko'`): one tick of at most `3.0ms`, and up to two more only
+ * after a tick that jumped.
  *
  * - Standard Firefox (`1ms` timer): `0 < delta <= 1.2` -> `rfpBlocked = false`.
  * - Firefox `resistFingerprinting` / Tor Browser (`16.67ms` or `100ms` clamp, or
@@ -41,6 +49,17 @@ function roundResolution(ms: number): number {
 export function probeGeckoRfp(now: () => number): {
   resolution: number
   rfpBlocked: boolean
+} {
+  let probed = probeGeckoTick(now)
+  for (let tick = 1; tick < GECKO_PROBE_TICKS && probed.jumped; tick++) probed = probeGeckoTick(now)
+  return { resolution: probed.resolution, rfpBlocked: probed.rfpBlocked }
+}
+
+/** One tick. `jumped` is a clock that moved, by more than a tick of `1ms`. */
+function probeGeckoTick(now: () => number): {
+  resolution: number
+  rfpBlocked: boolean
+  jumped: boolean
 } {
   const wallDeadline = Date.now() + GECKO_PROBE_MAX_MS
   const start = now()
@@ -53,15 +72,16 @@ export function probeGeckoRfp(now: () => number): {
 
   const delta = end - start
   if (delta === 0) {
-    return { resolution: CLAMPED_STALL_RESOLUTION_MS, rfpBlocked: true }
+    return { resolution: CLAMPED_STALL_RESOLUTION_MS, rfpBlocked: true, jumped: false }
   }
   if (delta >= 1.5 || !(delta > 0 && delta <= 1.2)) {
     return {
       resolution: delta > 0 ? roundResolution(delta) : CLAMPED_STALL_RESOLUTION_MS,
       rfpBlocked: true,
+      jumped: delta > 0,
     }
   }
-  return { resolution: roundResolution(delta), rfpBlocked: false }
+  return { resolution: roundResolution(delta), rfpBlocked: false, jumped: false }
 }
 
 /**

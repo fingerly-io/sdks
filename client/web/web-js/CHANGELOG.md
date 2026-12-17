@@ -12,6 +12,8 @@
   privacy notice that returning devices are recognised, private windows included.
 - Both values are kept only while consent is `granted`, and removed when it is
   withdrawn.
+- Firefox on a busy computer is no longer taken for one with
+  `privacy.resistFingerprinting` on, which left the canvas out of the report.
 
 ## 0.7.2
 
