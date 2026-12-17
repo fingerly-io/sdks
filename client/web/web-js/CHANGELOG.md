@@ -12,6 +12,9 @@
   privacy notice that returning devices are recognised, private windows included.
 - Both values are kept only while consent is `granted`, and removed when it is
   withdrawn.
+- In Safari on an iPhone the first `identify()` of a page can take a little
+  longer, 2 seconds at the most, so that a page that identifies as it opens gets
+  a visitor ID in a private window too.
 - Firefox on a busy computer is no longer taken for one with
   `privacy.resistFingerprinting` on, which left the canvas out of the report.
 

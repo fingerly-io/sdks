@@ -309,6 +309,19 @@ function powUnlessAborted(
   })
 }
 
+/** Settles with the promise, or as soon as the report is cancelled. */
+function settledUnlessAborted(pending: Promise<void>, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve()
+  return new Promise((resolve) => {
+    const settle = () => {
+      signal.removeEventListener('abort', settle)
+      resolve()
+    }
+    signal.addEventListener('abort', settle, { once: true })
+    void pending.then(settle, settle)
+  })
+}
+
 export class FingerlyClient {
   readonly #options: FingerlyClientOptions
   private readonly transport: Transport
@@ -473,8 +486,9 @@ export class FingerlyClient {
       this.#touch.stop()
       this.#uptime.stop()
     }
-    // Again, so that they are fresh. Beside collection, and not
-    // waited for: without new readings the report carries the earlier ones.
+    // Again, so that they are fresh. Beside collection, and waited for only
+    // when there are none yet, which is a page that identifies as it opens:
+    // without them a private window there often gets no visitor.
     if (this.#clock) this.#uptime.read()
     const continuity = this.continuity === 'device' && !this.#clock ? undefined : this.continuity
     const seal = continuity ? loadSeal() : undefined
@@ -493,6 +507,8 @@ export class FingerlyClient {
       this.requireConsent()
       // Solving started when the ticket arrived and ends by its own budget.
       if (sentTicket?.pow) ticketPow = await powUnlessAborted(sentTicket.pow, signal)
+      this.requireConsent()
+      if (this.#clock) await settledUnlessAborted(this.#uptime.first(), signal)
       this.requireConsent()
     } finally {
       // A ticket this report did not send (it came too late, or collection

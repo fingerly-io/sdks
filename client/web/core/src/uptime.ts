@@ -13,7 +13,10 @@ export type UptimeReading = readonly [before: number, after: number, count: numb
 
 /** The first reading of a device is slow, so it is followed by better ones. */
 const READINGS = 5
-/** How long the readings may take in all, in ms. A browser may never answer. */
+/**
+ * How long the readings may take in all, in ms. A browser may never answer, and
+ * the first report of a page waits for them.
+ */
 const LIMIT = 2000
 
 /** The parts of WebGPU this needs. The DOM library is not available here. */
@@ -100,16 +103,18 @@ async function readOnce(
 }
 
 /**
- * A few readings, or `undefined` where the browser has no such timestamps.
- * Fails when they take too long, and leaves no device behind either way.
+ * A few readings, or `undefined` where the browser has no such timestamps. Those
+ * there are when the time is up, and leaves no device behind either way.
  */
 export async function readUptime(stopped: () => boolean): Promise<UptimeReading[] | undefined> {
   let device: GpuDevice | undefined
   let over = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  const readings: UptimeReading[] = []
   try {
-    return await Promise.race([
+    await Promise.race([
       takeReadings(
+        readings,
         () => over || stopped(),
         (opened) => {
           // One that opens after the end is of no use to anybody.
@@ -117,10 +122,13 @@ export async function readUptime(stopped: () => boolean): Promise<UptimeReading[
           else device = opened
         },
       ),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('The graphics timestamps took too long.')), LIMIT)
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, LIMIT)
       }),
     ])
+    // Zero is what a browser that keeps the timestamps to itself would say.
+    const told = readings.filter(([, , count]) => count > 0)
+    return told.length > 0 ? told : undefined
   } finally {
     over = true
     clearTimeout(timer)
@@ -129,16 +137,17 @@ export async function readUptime(stopped: () => boolean): Promise<UptimeReading[
 }
 
 async function takeReadings(
+  readings: UptimeReading[],
   stopped: () => boolean,
   opened: (device: GpuDevice) => void,
-): Promise<UptimeReading[] | undefined> {
+): Promise<void> {
   const { gpu } = (globalThis as { navigator?: { gpu?: Gpu } }).navigator ?? {}
-  if (typeof gpu?.requestAdapter !== 'function') return undefined
+  if (typeof gpu?.requestAdapter !== 'function') return
   const adapter = await gpu.requestAdapter()
-  if (stopped() || !adapter?.features.has(FEATURE)) return undefined
+  if (stopped() || !adapter?.features.has(FEATURE)) return
   const device = await adapter.requestDevice({ requiredFeatures: [FEATURE] })
   opened(device)
-  if (stopped()) return undefined
+  if (stopped()) return
   const querySet = device.createQuerySet({ type: 'timestamp', count: 2 })
   const module = device.createShaderModule({ code: WORK })
   const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } })
@@ -151,28 +160,26 @@ async function takeReadings(
     pass.setBindGroup(0, group)
     pass.dispatchWorkgroups(1)
   }
-  const readings: UptimeReading[] = []
   while (readings.length < READINGS) {
-    if (stopped()) return undefined
+    if (stopped()) return
     readings.push(await readOnce(device, querySet, work))
   }
-  // Zero is what a browser that keeps the timestamps to itself would say.
-  const told = readings.filter(([, , count]) => count > 0)
-  return told.length > 0 ? told : undefined
 }
 
-/** Keeps the latest readings. A report carries them and never waits for them. */
+/** Keeps the latest readings. */
 export class UptimeReader {
   #readings: UptimeReading[] | undefined
   /** The run under way, or `undefined`. A run that is not this one has been stopped. */
   #run: object | undefined
+  /** Settles with the latest run. Never rejects. */
+  #done: Promise<void> = Promise.resolve()
 
   /** Takes new readings. Does nothing outside Safari on an iPhone, or while some are being taken. */
   read(): void {
     if (this.#run || !isIPhoneSafari()) return
     const run = {}
     this.#run = run
-    void readUptime(() => this.#run !== run)
+    this.#done = readUptime(() => this.#run !== run)
       .catch(() => undefined)
       .then((readings) => {
         if (this.#run !== run) return
@@ -185,6 +192,14 @@ export class UptimeReader {
   stop(): void {
     this.#run = undefined
     this.#readings = undefined
+  }
+
+  /**
+   * Settles when there are readings to send: at once when there are, and
+   * otherwise when the run under way ends, with or without any.
+   */
+  async first(): Promise<void> {
+    if (!this.#readings && this.#run) await this.#done
   }
 
   /** The latest readings, or `undefined` before the first ones. */

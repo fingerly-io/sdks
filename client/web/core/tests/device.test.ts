@@ -332,11 +332,43 @@ describe('graphics timestamps', () => {
     expect(worked).toHaveBeenCalledTimes(10)
   })
 
-  it('does not hold a report up', async () => {
-    const { requestAdapter } = phone()
-    requestAdapter.mockImplementation(() => new Promise(() => undefined))
+  it('waits for the first readings of a page that identifies as it opens', async () => {
+    const { requestAdapter } = phone({ started: 1_000 })
+    const ready = requestAdapter.getMockImplementation()!
+    requestAdapter.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      return ready()
+    })
     await client().identify()
-    expect(sent[0]).not.toHaveProperty('uptime')
+    expect(sent[0]!.uptime).toHaveLength(5)
+  })
+
+  it('does not hold a report up for longer, nor one that is cancelled', async () => {
+    vi.useFakeTimers()
+    try {
+      const { requestAdapter } = phone()
+      requestAdapter.mockImplementation(() => new Promise(() => undefined))
+      const report = client().identify()
+      await vi.advanceTimersByTimeAsync(1_900)
+      expect(sent).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(200)
+      await report
+      expect(sent[0]).not.toHaveProperty('uptime')
+
+      const cancel = new AbortController()
+      let over = false
+      void client()
+        .identify({ signal: cancel.signal })
+        .catch(() => undefined)
+        .then(() => (over = true))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(over).toBe(false)
+      cancel.abort()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(over).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('gives up on a browser that never answers, and reads again', async () => {
