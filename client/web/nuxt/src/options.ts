@@ -20,8 +20,10 @@ export interface ModuleOptions {
   incognitoDetection?: IncognitoDetection
   /**
    * Whether an identified private window is carried across the reports of
-   * one tab: `'none'` (the default) keeps nothing in the browser, `'session'`
+   * one tab: `'none'` keeps nothing in the browser, `'session'`
    * keeps one signed value in `sessionStorage` for the life of the tab.
+   * `'device'` (the default) also recognises an iPhone on later visits and across its normal
+   * and private Safari windows, with one signed value in `localStorage`.
    */
   continuity?: Continuity
   /**
@@ -79,7 +81,7 @@ export function resolvePublicConfig(
       existing?.fallbackToDefaultEndpoint ?? options.fallbackToDefaultEndpoint ?? false,
     incognitoDetection:
       pick(existing?.incognitoDetection, options.incognitoDetection) ?? 'standard',
-    continuity: pick(existing?.continuity, options.continuity) ?? 'none',
+    continuity: pick(existing?.continuity, options.continuity) ?? 'device',
     agentDetection: pick(existing?.agentDetection, options.agentDetection) ?? '',
   }
 }

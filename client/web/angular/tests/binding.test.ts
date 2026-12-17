@@ -151,6 +151,27 @@ describe('provideFingerly', () => {
     expect(loadMock).not.toHaveBeenCalled()
   })
 
+  it('builds the client once consent is granted on an iPhone, unless device continuity is off', async () => {
+    // Touches and clocks are read from when the client is built, so built at
+    // the first identify() that report would carry neither.
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('iPhone')
+    application({ apiKey: 'fly_pk_development_test' })
+    const fingerly = TestBed.runInInjectionContext(() => injectFingerly())
+    expect(loadMock).not.toHaveBeenCalled()
+    fingerly.setConsent('granted')
+    await render()
+    expect(loadMock).toHaveBeenCalledTimes(1)
+    expect(identifyMock).not.toHaveBeenCalled()
+
+    loadMock.mockClear()
+    TestBed.resetTestingModule()
+    application({ apiKey: 'fly_pk_development_test', consent: 'granted', continuity: 'none' })
+    TestBed.runInInjectionContext(() => injectFingerly())
+    await render()
+    expect(loadMock).not.toHaveBeenCalled()
+    platform.mockRestore()
+  })
+
   it('passes agentDetection through to the client', async () => {
     application({ apiKey: 'fly_pk_development_test', consent: 'granted', agentDetection: 'interaction' })
     const fingerly = TestBed.runInInjectionContext(() => injectFingerly())

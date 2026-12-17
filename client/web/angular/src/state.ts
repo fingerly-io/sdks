@@ -47,8 +47,10 @@ export interface FingerlyOptions {
   incognitoDetection?: IncognitoDetection
   /**
    * Whether an identified private window is carried across the reports of
-   * one tab: `'none'` (the default) keeps nothing in the browser, `'session'`
+   * one tab: `'none'` keeps nothing in the browser, `'session'`
    * keeps one signed value in `sessionStorage` for the life of the tab.
+   * `'device'` (the default) also recognises an iPhone on later visits and across its normal
+   * and private Safari windows, with one signed value in `localStorage`.
    */
   continuity?: Continuity
   /**
@@ -129,7 +131,15 @@ export function failureHold(
   return { until: now + retryAfter, automaticUntil: now + Math.max(retryAfter, backoff) }
 }
 
-export function createFingerly(options: FingerlyOptions): Fingerly {
+/**
+ * `outside` runs what listens and sets timers of its own outside Angular's
+ * zone, so that neither a touch nor a timer makes the application check for
+ * changes or look busy.
+ */
+export function createFingerly(
+  options: FingerlyOptions,
+  outside: <T>(run: () => T) => T = (run) => run(),
+): Fingerly {
   const requestId = signal<string | null>(null)
   const visitorId = signal<string | null>(null)
   const visitorIsNew = signal(false)
@@ -156,7 +166,7 @@ export function createFingerly(options: FingerlyOptions): Fingerly {
   const client = (): Promise<FingerlyClient> => {
     if (typeof window === 'undefined') return Promise.reject(new FingerlyServerError())
     clientPromise ??= Promise.resolve().then(() =>
-      load({
+      outside(() => load({
         apiKey: options.apiKey,
         ...(options.apiVersion === undefined ? {} : { apiVersion: options.apiVersion }),
         ...(options.endpoints === undefined ? {} : { endpoints: options.endpoints }),
@@ -171,8 +181,8 @@ export function createFingerly(options: FingerlyOptions): Fingerly {
           ? {}
           : { agentDetection: options.agentDetection }),
         consent: consent(),
-      }).then((fingerly) => {
-        if (fingerly.consent !== consent()) fingerly.setConsent(consent())
+      })).then((fingerly) => {
+        if (fingerly.consent !== consent()) outside(() => fingerly.setConsent(consent()))
         fingerly.onConsentChange((next) => consent.set(next))
         loaded = fingerly
         return fingerly
@@ -182,17 +192,18 @@ export function createFingerly(options: FingerlyOptions): Fingerly {
   }
 
   // A page that opted into agent detection counts from the moment consent is
-  // granted. The client is built lazily, and building it is what starts the
-  // observer, so it is built then rather than at the first identify(), whose
-  // report would otherwise cover nothing the visitor did before it.
+  // granted, and device continuity on an iPhone reads from then. Building the
+  // client is what starts both, so it is built then rather than at the first
+  // identify(), whose report would otherwise cover nothing from before it.
   const observeFrom = (granted: ConsentState): void => {
-    if (granted !== 'granted' || options.agentDetection !== 'interaction') return
-    if (typeof window === 'undefined') return
+    if (granted !== 'granted' || typeof window === 'undefined') return
+    const reads = (options.continuity ?? 'device') === 'device' && navigator.platform === 'iPhone'
+    if (options.agentDetection !== 'interaction' && !reads) return
     void client().catch(() => undefined)
   }
 
   const setConsent: Fingerly['setConsent'] = (next) => {
-    loaded?.setConsent(next)
+    outside(() => loaded?.setConsent(next))
     consent.set(next)
     observeFrom(next)
   }

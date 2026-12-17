@@ -107,6 +107,7 @@ export {
   IncognitoDetection,
   isSuspiciousLevel,
   SdkPlatform,
+  MARK_STORAGE_KEY,
   SEAL_STORAGE_KEY,
   Signal,
   SOURCE,

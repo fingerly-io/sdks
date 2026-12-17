@@ -301,6 +301,30 @@ describe('FingerlyProvider', () => {
     expect(identifyMock).not.toHaveBeenCalled()
   })
 
+  it('builds the client once consent is granted on an iPhone, unless device continuity is off', async () => {
+    // Touches and clocks are read from when the client is built, so built at
+    // the first identify() that report would carry neither.
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('iPhone')
+    const { latest, element } = probe(() => useFingerly())
+    const { unmount } = render(<FingerlyProvider apiKey="pk_phone">{element}</FingerlyProvider>)
+    await act(async () => {})
+    expect(loadMock).not.toHaveBeenCalled()
+    await act(async () => latest().setConsent('granted'))
+    expect(loadMock).toHaveBeenCalledTimes(1)
+    expect(identifyMock).not.toHaveBeenCalled()
+    unmount()
+
+    loadMock.mockClear()
+    render(
+      <FingerlyProvider apiKey="pk_phone_without" consent="granted" continuity="none">
+        {element}
+      </FingerlyProvider>,
+    )
+    await act(async () => {})
+    expect(loadMock).not.toHaveBeenCalled()
+    platform.mockRestore()
+  })
+
   it('keeps building the client lazily when agentDetection is off', async () => {
     const { latest, element } = probe(() => useFingerly())
     render(<FingerlyProvider apiKey="pk_observed">{element}</FingerlyProvider>)

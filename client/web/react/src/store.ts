@@ -46,8 +46,10 @@ export interface FingerlyReactOptions {
   incognitoDetection?: IncognitoDetection
   /**
    * Whether an identified private window is carried across the reports of
-   * one tab: `'none'` (the default) keeps nothing in the browser, `'session'`
+   * one tab: `'none'` keeps nothing in the browser, `'session'`
    * keeps one signed value in `sessionStorage` for the life of the tab.
+   * `'device'` (the default) also recognises an iPhone on later visits and across its normal
+   * and private Safari windows, with one signed value in `localStorage`.
    */
   continuity?: Continuity
   /**
@@ -195,12 +197,13 @@ export function createFingerlyStore(options: FingerlyReactOptions): FingerlyStor
   }
 
   // A page that opted into agent detection counts from the moment consent is
-  // granted. The client is built lazily, and building it is what starts the
-  // observer, so it is built then rather than at the first identify(), whose
-  // report would otherwise cover nothing the visitor did before it.
+  // granted, and device continuity on an iPhone reads from then. Building the
+  // client is what starts both, so it is built then rather than at the first
+  // identify(), whose report would otherwise cover nothing from before it.
   const observeFrom = (granted: ConsentState): void => {
-    if (granted !== 'granted' || options.agentDetection !== 'interaction') return
-    if (typeof window === 'undefined') return
+    if (granted !== 'granted' || typeof window === 'undefined') return
+    const reads = (options.continuity ?? 'device') === 'device' && navigator.platform === 'iPhone'
+    if (options.agentDetection !== 'interaction' && !reads) return
     void client().catch(() => undefined)
   }
 

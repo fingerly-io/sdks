@@ -51,7 +51,7 @@ describe('the module', () => {
       endpoints: [],
       fallbackToDefaultEndpoint: false,
       incognitoDetection: 'extended',
-      continuity: 'none',
+      continuity: 'device',
       agentDetection: '',
     })
   })
@@ -93,7 +93,7 @@ describe('the module', () => {
       endpoints: [],
       fallbackToDefaultEndpoint: false,
       incognitoDetection: 'standard',
-      continuity: 'none',
+      continuity: 'device',
       agentDetection: '',
     })
   })
@@ -108,7 +108,7 @@ describe('the module', () => {
       endpoints: [],
       fallbackToDefaultEndpoint: false,
       incognitoDetection: 'standard',
-      continuity: 'none',
+      continuity: 'device',
       agentDetection: '',
     })
   })
@@ -123,7 +123,7 @@ describe('the module', () => {
       endpoints: [],
       fallbackToDefaultEndpoint: false,
       incognitoDetection: 'standard',
-      continuity: 'none',
+      continuity: 'device',
       agentDetection: '',
     })
   })
@@ -183,7 +183,7 @@ describe('the module', () => {
       endpoints: [],
       fallbackToDefaultEndpoint: false,
       incognitoDetection: 'standard',
-      continuity: 'none',
+      continuity: 'device',
       agentDetection: '',
     })
   })

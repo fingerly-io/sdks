@@ -8,7 +8,7 @@
  * other dependency.
  */
 
-import { inject, InjectionToken, makeEnvironmentProviders, type EnvironmentProviders } from '@angular/core'
+import { inject, InjectionToken, makeEnvironmentProviders, NgZone, type EnvironmentProviders } from '@angular/core'
 
 import { createFingerly, type Fingerly, type FingerlyOptions } from './state.js'
 
@@ -45,6 +45,12 @@ export const FINGERLY = new InjectionToken<Fingerly>('fingerly')
 export function provideFingerly(options: FingerlyOptions): EnvironmentProviders {
   return makeEnvironmentProviders([
     { provide: FINGERLY_OPTIONS, useValue: options },
-    { provide: FINGERLY, useFactory: () => createFingerly(inject(FINGERLY_OPTIONS)) },
+    {
+      provide: FINGERLY,
+      useFactory: () => {
+        const zone = inject(NgZone)
+        return createFingerly(inject(FINGERLY_OPTIONS), (run) => zone.runOutsideAngular(run))
+      },
+    },
   ])
 }

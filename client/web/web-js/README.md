@@ -117,6 +117,7 @@ report is high-risk.
 - [Incognito detection](#incognito-detection)
 - [Agent detection](#agent-detection)
 - [Session continuity](#session-continuity)
+- [Device continuity](#device-continuity)
 - [Serve it from your own site](#serve-it-from-your-own-site)
 - [Options](#options)
 - [Errors](#errors)
@@ -276,9 +277,11 @@ start again from zero.
 
 ## Session continuity
 
-`continuity` takes `'none'` or `'session'`. Set it on `load()`.
+`continuity` takes `'none'`, `'session'` or `'device'`. Set it on `load()`.
 
-- `'none'` (the default) keeps nothing in the browser.
+- `'device'` (the default) includes `'session'` and recognises an iPhone, see
+  [Device continuity](#device-continuity).
+- `'none'` keeps nothing in the browser.
 - `'session'` carries an identified private window across the reports of one
   tab. Each answer may carry a session seal, a signed token naming the visitor
   the server already answered with, and the SDK keeps it in `sessionStorage`
@@ -302,11 +305,42 @@ began. It is never written to `localStorage`, a cookie, IndexedDB or
   `setConsent('denied')` removes it at once.
 - Where `sessionStorage` is unavailable or refuses access, `identify()` works
   as it does with `'none'`.
-- Anything other than the two modes throws a `TypeError`.
+- Anything other than the three modes throws a `TypeError`.
 
 Keeping the seal is storage access under ePrivacy Art. 5(3), covered by the
 same consent as the rest of the SDK. See section 2.1 of the
 [privacy notes](https://github.com/fingerly-io/sdks/blob/main/docs/privacy.md).
+
+## Device continuity
+
+Two iPhones of one model look alike to a web page, and Safari gives a private
+window nothing of what a normal one keeps. `continuity: 'device'`, the default,
+tells iPhones apart and recognises one across its windows, on a sign-up form for
+example. It includes session continuity. Set `'none'` or `'session'` to turn it
+off.
+
+```ts
+const fingerly = await load({ apiKey: 'fly_pk_production_…' })
+
+form.addEventListener('submit', async () => {
+  const { visitorId, visitorConfidence } = await fingerly.identify()
+})
+```
+
+- A returning iPhone keeps its visitor ID through one signed value in
+  `localStorage`, under the single key `__fingerly_mark__`.
+- Its normal and private windows can answer with one visitor ID, in either
+  order. `visitorConfidence` is then at most 75. Treat it as a strong hint: do
+  not block or sign anyone in on it alone.
+- When the windows cannot be linked, a private one gets a new visitor ID or
+  none. The risk score is answered either way.
+- Load the SDK with the page and call `identify()` when the visitor acts. A page
+  that stays open for a few seconds first is recognised more often.
+- The value is read and written only while consent is `granted`, and
+  `setConsent('denied')` removes it at once. Tell visitors in your privacy
+  notice that returning devices are recognised, private windows included.
+- Other browsers are answered as with `'session'`, and nothing of this runs
+  inside an app's web view.
 
 ## Serve it from your own site
 
@@ -353,7 +387,7 @@ server SDK pages for
 | `consent` | `'pending' \| 'granted' \| 'denied'` | Defaults to `pending`. |
 | `incognitoDetection` | `'standard' \| 'extended'` | Defaults to `standard`. See [Incognito detection](#incognito-detection). |
 | `agentDetection` | `'interaction'` | Off by default. See [Agent detection](#agent-detection). |
-| `continuity` | `'none' \| 'session'` | Defaults to `none`, which keeps nothing in the browser. See [Session continuity](#session-continuity). |
+| `continuity` | `'none' \| 'session' \| 'device'` | Defaults to `device`. `none` keeps nothing in the browser. See [Session continuity](#session-continuity) and [Device continuity](#device-continuity). |
 | `apiVersion` | `string` | API route version. Defaults to `v1`. |
 | `schedule` | object | Overrides for the collection scheduler: `budgetMs` (default `350`), `defaultSourceTimeoutMs`, `concurrency` (default: every source at once), `filter`, `signal`. |
 | `transport` | `Transport` | Replaces the HTTP transport, for tests or a custom network stack. |
