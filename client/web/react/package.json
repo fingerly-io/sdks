@@ -1,6 +1,6 @@
 {
   "name": "@fingerly/react",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "publishConfig": { "access": "public" },
   "description": "Fingerly device fingerprinting SDK for React: visitor ID and fraud signals with hooks",
   "homepage": "https://docs.fingerly.io/docs/sdks/react",

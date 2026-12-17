@@ -1,6 +1,6 @@
 {
   "name": "@fingerly/web-js",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "publishConfig": { "access": "public" },
   "description": "Fingerly device fingerprinting SDK for JavaScript: visitor ID and bot, VPN and incognito detection in the browser",
   "homepage": "https://docs.fingerly.io/docs/sdks/javascript",

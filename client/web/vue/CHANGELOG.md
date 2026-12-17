@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0
+
+- New `continuity: 'device'`, which is now the default. In Safari on an iPhone
+  the SDK keeps one signed value in `localStorage`, so that the phone is
+  recognised on later visits, and its normal and private windows can answer with
+  one visitor ID. It includes `'session'`, so Brave and an identified private
+  Safari window keep one signed value in `sessionStorage` for the life of the
+  tab. Chrome, Edge and Firefox keep nothing.
+- `continuity: 'none'` keeps nothing, as the default did before. Say in your
+  privacy notice that returning devices are recognised, private windows included.
+- Both values are kept only while consent is `granted`, and removed when it is
+  withdrawn.
+
 ## 0.7.2
 
 - The npm page describes the package and links to its documentation. No code

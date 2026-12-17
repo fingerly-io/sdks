@@ -1,5 +1,5 @@
 /**
- * The shared state, in Angular signals (`0.7.2`, single-pass `v: 3`).
+ * The shared state, in Angular signals (`0.8.0`, single-pass `v: 3`).
  */
 
 import { computed, signal, type Signal } from '@angular/core'
