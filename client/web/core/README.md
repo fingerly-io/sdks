@@ -69,8 +69,8 @@ package for you.
   `ticket_pow`. Solving starts as soon as the ticket arrives, runs in a Worker
   when the page allows one (in short time slices otherwise), and stops after
   1500 ms, in which case the report goes without `ticket_pow`.
-- **Session continuity (web).** Off by default (`continuity: 'none'`): the
-  client keeps nothing in the browser. With `continuity: 'session'` every
+- **Session continuity (web).** With `continuity: 'none'` the client keeps
+  nothing in the browser. With `'session'`, and with the default `'device'`, every
   report asks for a session seal, a signed token naming the visitor the server
   already answered with, and the client keeps the one the answer carries in
   `sessionStorage` under the single key `__fingerly_seal__` and sends it with
@@ -78,6 +78,11 @@ package for you.
   is `granted`, removed when consent is set to `denied`, and removed when an
   answer carries no seal. Storage that is missing or throws never fails
   `identify()`.
+- **Device continuity (web).** `continuity: 'device'`, the default, includes session
+  continuity, and on iPhone Safari keeps a device mark in `localStorage` under
+  the single key `__fingerly_mark__`, so that a returning phone is recognised and
+  its normal and private windows can be answered with one visitor. The same
+  consent rules apply. It does nothing inside an app's web view.
 
 ## Getting started
 
@@ -99,7 +104,8 @@ browser set). For a working example, start from the
 - `FingerlyClient`, the client every SDK wraps: `identify()`, `collect()`,
   `setConsent()`, `onConsentChange()` and the `consent` state.
 - `ConsentError`, `HttpTransport` and `TransportError`, plus `DEFAULT_ENDPOINT`
-  (`https://api.fingerly.io`) and `SEAL_STORAGE_KEY` (`__fingerly_seal__`).
+  (`https://api.fingerly.io`) and `SEAL_STORAGE_KEY` (`__fingerly_seal__`) and
+  `MARK_STORAGE_KEY` (`__fingerly_mark__`).
 - `collect()`, the scheduler that runs sources under a budget, and the
   `Source` type with its helper errors.
 - `isSuspiciousLevel()`, which reads the server's `suspectLevel` the same way in
@@ -111,7 +117,7 @@ browser set). For a working example, start from the
 `FingerlyClientOptions` takes `apiKey`, `endpoints`, `fallbackToDefaultEndpoint`,
 `apiVersion`, `consent` (defaults to `pending`), `platform`, `sources`,
 `integrity`, `embedding`, `schedule`, `transport`, `incognitoDetection` and
-`continuity` (`'none'` by default, or `'session'`). Consent works as in the
+`continuity` (`'device'` by default, `'session'` or `'none'`). Consent works as in the
 browser SDK: until it is `granted` nothing runs and nothing is sent, and
 `identify()` and `collect()` reject with a `ConsentError`.
 

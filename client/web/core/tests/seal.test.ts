@@ -117,19 +117,19 @@ afterEach(() => {
 describe('the continuity option', () => {
   const transport: Transport = { submit: async () => ({ request_id: 'r' }) }
 
-  it("accepts 'none' and 'session' and nothing else", () => {
+  it("accepts its three modes and nothing else", () => {
     expect(() => client(transport, { continuity: 'none' })).not.toThrow()
     expect(() => client(transport, { continuity: 'session' })).not.toThrow()
     for (const value of [true, false, 1, '', 'tab', 'Session', 'persistent', {}]) {
       expect(() => client(transport, { continuity: value as unknown as Continuity })).toThrow(TypeError)
     }
     expect(() => client(transport, { continuity: 'tab' as unknown as Continuity })).toThrow(
-      `Fingerly continuity must be 'none' or 'session' (received "tab")`,
+      `Fingerly continuity must be 'none', 'session' or 'device' (received "tab")`,
     )
   })
 
   it('does not take a mode from a polluted Object.prototype', async () => {
-    const session = stubSession()
+    stubSession()
     const prototype = Object.prototype as { continuity?: unknown }
     prototype.continuity = 'session'
     try {
@@ -141,42 +141,38 @@ describe('the continuity option', () => {
         transport: { submit },
       })
       await c.identify()
-      expect(Object.keys(submit.mock.calls[0]![0])).not.toContain('continuity')
-      expect(Object.keys(submit.mock.calls[0]![0])).not.toContain('seal')
-      expect(session.calls).toEqual([])
+      expect(submit.mock.calls[0]![0].continuity).toBe('device')
     } finally {
       delete prototype.continuity
     }
   })
 })
 
-describe("continuity 'none', the default", () => {
-  for (const continuity of [undefined, 'none'] as const) {
-    it(`sends no field and touches no storage (${continuity ?? 'option left out'})`, async () => {
-      const held = JSON.stringify(sealed('held'))
-      const session = stubSession({ [SEAL_STORAGE_KEY]: held })
-      const local = recordingStorage()
-      vi.stubGlobal('localStorage', local.storage)
+describe("continuity 'none'", () => {
+  it('sends no field and touches no storage', async () => {
+    const held = JSON.stringify(sealed('held'))
+    const session = stubSession({ [SEAL_STORAGE_KEY]: held })
+    const local = recordingStorage()
+    vi.stubGlobal('localStorage', local.storage)
 
-      const submit = vi.fn<Transport['submit']>(async () => ({
-        request_id: 'r',
-        next_seal: sealed('offered'),
-      }))
-      const c = client({ submit, ticket: async () => fresh('t') }, continuity ? { continuity } : {})
-      await c.identify()
-      await c.identify()
-      c.setConsent('denied')
+    const submit = vi.fn<Transport['submit']>(async () => ({
+      request_id: 'r',
+      next_seal: sealed('offered'),
+    }))
+    const c = client({ submit, ticket: async () => fresh('t') }, { continuity: 'none' })
+    await c.identify()
+    await c.identify()
+    c.setConsent('denied')
 
-      for (const [submission] of submit.mock.calls) {
-        expect(submission).not.toHaveProperty('continuity')
-        expect(submission).not.toHaveProperty('seal')
-      }
-      // Not a read, not a write, not a removal.
-      expect(session.calls).toEqual([])
-      expect(local.calls).toEqual([])
-      expect(session.items.get(SEAL_STORAGE_KEY)).toBe(held)
-    })
-  }
+    for (const [submission] of submit.mock.calls) {
+      expect(submission).not.toHaveProperty('continuity')
+      expect(submission).not.toHaveProperty('seal')
+    }
+    // Not a read, not a write, not a removal.
+    expect(session.calls).toEqual([])
+    expect(local.calls).toEqual([])
+    expect(session.items.get(SEAL_STORAGE_KEY)).toBe(held)
+  })
 })
 
 describe("continuity 'session'", () => {

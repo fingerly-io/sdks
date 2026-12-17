@@ -2,8 +2,18 @@
  * The single-pass v3 client every browser SDK wraps.
  */
 
+import { ClockSampler } from './clock.js'
 import { assertConsentState, ConsentError } from './consent.js'
-import { assertContinuity, clearSeal, loadSeal, sealUsable, storeSeal } from './continuity.js'
+import {
+  assertContinuity,
+  clearMark,
+  clearSeal,
+  loadMark,
+  loadSeal,
+  sealUsable,
+  storeMark,
+  storeSeal,
+} from './continuity.js'
 import { collect, DEFAULT_BUDGET_MS, type ScheduleOptions } from './scheduler.js'
 import { own, ownCopy } from './own.js'
 import { solvePow } from './pow.js'
@@ -12,6 +22,7 @@ import type { Source } from './source.js'
 import {
   HttpTransport,
   INSPECT,
+  readMark,
   readSeal,
   readTicket,
   REDACTED,
@@ -19,6 +30,8 @@ import {
   type SubmitResponse,
   type Transport,
 } from './transport.js'
+import { TouchCounter } from './touch.js'
+import { UptimeReader } from './uptime.js'
 import type {
   AgentDetection,
   ConsentState,
@@ -66,11 +79,18 @@ export interface FingerlyClientOptions {
   consent?: ConsentState
   /**
    * Whether an identified private window is carried across the reports of one
-   * tab. Defaults to `'none'`, which keeps nothing in the browser. With
-   * `'session'` every report asks for a session seal, and the one the answer
+   * tab. `'none'` keeps nothing in the browser. With `'session'` every report asks for a session seal, and the one the answer
    * carries is kept in `sessionStorage` (one key, for the life of the tab)
    * and sent with the next report. It is read and written only while consent
    * is `granted`, and removed when consent is set to `denied`.
+   *
+   * `'device'`, the default, is `'session'`, and on iPhone Safari it also
+   * recognises the phone on later visits and across its normal and private
+   * windows. It keeps one signed value in `localStorage`, under the same
+   * consent rules, and takes a few technical readings from when consent is
+   * granted. Inside an app's web view it does nothing. Call
+   * `identify()` when the visitor acts (a form sent, a sign-in) and not on
+   * load, so there is something to read.
    */
   continuity?: Continuity
   /** Default incognito detection mode (`'standard'` or `'extended'`). */
@@ -295,11 +315,19 @@ export class FingerlyClient {
   private readonly platform: SdkPlatform
   private consentState: ConsentState
   /**
-   * Whether this client keeps a session seal: a web client built with
-   * `continuity: 'session'`. When false it reads and writes no storage, sends
-   * neither `continuity` nor `seal`, and ignores a `next_seal`.
+   * The continuity this client asks for, or `undefined` for none and off the
+   * web. Without one it reads and writes no storage, sends none of
+   * `continuity`, `seal`, `mark`, `clock`, `touch` and `uptime`, and ignores a
+   * `next_seal` and a `next_mark`.
    */
-  private readonly sealed: boolean
+  private readonly continuity: Exclude<Continuity, 'none'> | undefined
+  /**
+   * Present once consent is granted to a page with device continuity, outside
+   * an app's web view. Whether it is one is not looked at before that.
+   */
+  #clock: ClockSampler | undefined
+  readonly #touch = new TouchCounter()
+  readonly #uptime = new UptimeReader()
   private readonly consentListeners = new Set<(state: ConsentState) => void>()
   /**
    * The ticket for this page's next report. In memory only: a ticket is never
@@ -315,12 +343,13 @@ export class FingerlyClient {
     const consent = options.consent ?? 'pending'
     assertConsentState(consent)
     this.consentState = consent
-    const continuity = options.continuity ?? 'none'
+    const continuity = options.continuity ?? 'device'
     assertContinuity(continuity)
     assertAgentDetection(options.agentDetection)
     this.#options = options
     this.platform = options.platform ?? 'web'
-    this.sealed = continuity === 'session' && this.platform === 'web'
+    this.continuity = continuity === 'none' || this.platform !== 'web' ? undefined : continuity
+    if (consent === 'granted') this.startClock()
     this.transport =
       options.transport ??
       new HttpTransport({
@@ -355,7 +384,16 @@ export class FingerlyClient {
     if (state === this.consentState) return
     this.consentState = state
     // A visitor who said no keeps nothing of ours in the browser.
-    if (this.sealed && state === 'denied') clearSeal()
+    if (this.continuity && state === 'denied') {
+      clearSeal()
+      if (this.continuity === 'device') clearMark()
+    }
+    if (state === 'granted') this.startClock()
+    else {
+      this.#clock?.stop()
+      this.#touch.stop()
+      this.#uptime.stop()
+    }
 
     for (const listener of [...this.consentListeners]) {
       try {
@@ -410,6 +448,15 @@ export class FingerlyClient {
     }
   }
 
+  /** Begins taking the readings. Only called with consent granted. */
+  private startClock(): void {
+    if (this.continuity !== 'device' || this.#options.embedding?.()) return
+    this.#clock ??= new ClockSampler()
+    this.#clock.start()
+    this.#touch.start()
+    this.#uptime.read()
+  }
+
   private async identifyWithConsent(
     options: IdentifyOptions,
     signal: AbortSignal,
@@ -418,7 +465,20 @@ export class FingerlyClient {
       options.incognitoDetection ?? this.#options.incognitoDetection ?? 'standard'
     // Read here, after the consent check in `identify()`: nothing is read from
     // the device, storage included, before consent is granted.
-    const seal = this.sealed ? loadSeal() : undefined
+    // Device continuity has no clock sampler inside an app's web view, and
+    // asks for nothing there. An app may show itself only after the page began.
+    if (this.#clock && this.#options.embedding?.()) {
+      this.#clock.stop()
+      this.#clock = undefined
+      this.#touch.stop()
+      this.#uptime.stop()
+    }
+    // Again, so that they are fresh. Beside collection, and not
+    // waited for: without new readings the report carries the earlier ones.
+    if (this.#clock) this.#uptime.read()
+    const continuity = this.continuity === 'device' && !this.#clock ? undefined : this.continuity
+    const seal = continuity ? loadSeal() : undefined
+    const mark = this.#clock ? loadMark() : undefined
     // The ticket request runs beside collection, so it adds no round trip.
     const ticketDeadline = Date.now() + TICKET_WAIT_MAX_MS
     const pendingTicket = this.ticketFor(signal)
@@ -442,6 +502,9 @@ export class FingerlyClient {
       })
     }
 
+    const clock = this.#clock?.readings()
+    const touch = this.#touch.last()
+    const uptime = this.#uptime.readings()
     const submission: IdentifySubmission = {
       v: 3,
       sdk: { platform: this.platform, version: SDK_VERSION },
@@ -450,8 +513,12 @@ export class FingerlyClient {
       ...(typeof options.tag === 'string' && options.tag !== '' ? { tag: options.tag } : {}),
       ...(sentTicket === undefined ? {} : { ticket: sentTicket.ticket }),
       ...(sentTicket === undefined || ticketPow === undefined ? {} : { ticket_pow: ticketPow }),
-      ...(this.sealed ? { continuity: 'session' as const } : {}),
+      ...(continuity === undefined ? {} : { continuity }),
       ...(seal === undefined ? {} : { seal }),
+      ...(mark === undefined ? {} : { mark }),
+      ...(clock === undefined ? {} : { clock }),
+      ...(touch === undefined ? {} : { touch }),
+      ...(uptime === undefined ? {} : { uptime }),
     }
 
     let response: SubmitResponse
@@ -471,7 +538,10 @@ export class FingerlyClient {
     }
     // A replayed answer is the stored verdict of an earlier request and never
     // carries a seal, so it says nothing about the one held.
-    if (this.sealed && answer.duplicate !== true) this.keepSeal(answer.next_seal)
+    if (continuity && answer.duplicate !== true) this.keepSeal(answer.next_seal)
+    // A mark stays valid until the server sends another one.
+    const nextMark = this.#clock && this.consentState === 'granted' ? readMark(answer.next_mark) : undefined
+    if (nextMark !== undefined) storeMark(nextMark)
     const visitorId = typeof answer.visitor_id === 'string' ? answer.visitor_id : ''
     // The report is not part of the result (`WEB-14`): it describes the
     // device, and callers that keep the result in application state would

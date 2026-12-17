@@ -50,6 +50,12 @@ export interface SubmitResponse {
    * asked for `continuity: 'session'` and the server issued one.
    */
   next_seal?: SessionSeal
+  /**
+   * Web only: the device mark this browser keeps from now on, when the report
+   * asked for `continuity: 'device'` and the one it carried, if any, does not
+   * stay valid.
+   */
+  next_mark?: string
 }
 
 export interface Transport {
@@ -87,7 +93,7 @@ export function readTicket(value: unknown): FreshnessTicket | undefined {
   return { ticket, expires_at: expiresAt, ...(solvable ? { pow_bits: powBits } : {}) }
 }
 
-/** The longest seal the server issues or accepts. */
+/** The longest seal or mark the server issues or accepts. */
 const MAX_SEAL_CHARS = 256
 
 /**
@@ -105,6 +111,13 @@ export function readSeal(value: unknown): SessionSeal | undefined {
   if (!/^[A-Za-z0-9_-]+$/.test(seal)) return undefined
   if (!Number.isFinite(Date.parse(expiresAt))) return undefined
   return { seal, expires_at: expiresAt }
+}
+
+/** A device mark, or `undefined` for anything that is not one. */
+export function readMark(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length <= MAX_SEAL_CHARS && /^[A-Za-z0-9_-]+$/.test(value)
+    ? value
+    : undefined
 }
 
 export class TransportError extends Error {
