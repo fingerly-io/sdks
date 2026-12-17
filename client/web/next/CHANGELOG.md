@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- `ConsentState`, `Continuity`, `IncognitoDetection`, `AgentDetection`, `SuspectLevel` and
+  `Confidence` are exported as values, for client components. A Server Component, such as
+  `app/layout.tsx`, passes the string: `consent="granted"`.
+
 ## 0.8.0
 
 - New `continuity: 'device'`, which is now the default. In Safari on an iPhone

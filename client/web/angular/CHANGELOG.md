@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- `ConsentState`, `Continuity`, `IncognitoDetection`, `AgentDetection`, `SuspectLevel` and
+  `Confidence` are exported as values, not only as types: `consent={ConsentState.Granted}` needs no
+  second package.
+
 ## 0.8.0
 
 - New `continuity: 'device'`, which is now the default. In Safari on an iPhone

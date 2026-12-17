@@ -1,6 +1,6 @@
 {
   "name": "@fingerly/angular",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "publishConfig": { "access": "public" },
   "description": "Fingerly device fingerprinting SDK for Angular: visitor ID and fraud signals",
   "homepage": "https://docs.fingerly.io/docs/sdks/angular",

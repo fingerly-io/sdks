@@ -1,6 +1,6 @@
 {
   "name": "@fingerly/next",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "publishConfig": { "access": "public" },
   "description": "Fingerly device fingerprinting SDK for Next.js: visitor ID and fraud signals for React apps",
   "homepage": "https://docs.fingerly.io/docs/sdks/nextjs",

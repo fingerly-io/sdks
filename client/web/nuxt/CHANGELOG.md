@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- No change. Released with the framework bindings, which export the named values.
+
 ## 0.8.0
 
 - New `continuity: 'device'`, which is now the default. In Safari on an iPhone
