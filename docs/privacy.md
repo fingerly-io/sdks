@@ -44,9 +44,10 @@ What leaves the device is a single-pass `v: 3` envelope carrying raw signal
 measurements (plus a hardware signature on native mobile). What we add
 server-side is an IP-derived, approximate location and network classification,
 a visitor identifier (`visitor_id`, or `""` when unidentifiable) and a risk
-score. By default the browser SDK leaves nothing behind on the device; with
-session continuity turned on it keeps one value in `sessionStorage` for the
-life of the tab (§2.1). The mobile SDKs
+score. By default, and only after consent, the browser SDK keeps one value in
+`sessionStorage` for the life of the tab when a private window was identified,
+and on an iPhone one in `localStorage` that outlives the visit (§2.1). A page can
+turn both off. The mobile SDKs
 keep one container-scoped `install_id` and a local hardware attestation signing
 key (§3.1), both of which the app can atomically delete (§3.2) and both of
 which are removed if the user uninstalls the app. On Android the server also
@@ -130,8 +131,8 @@ Things worth stating plainly for privacy reviewers:
 
 ### 2.1 What the browser SDK writes
 
-By default, nothing that outlives the call. It writes no cookies, sends no
-cookies (`credentials: 'omit'`), and keeps no identifier on the device:
+It writes no cookies and sends none (`credentials: 'omit'`). The sources below
+leave nothing that outlives the call:
 
 - `storage` writes and immediately deletes a `__fingerly_probe__` key in
   `localStorage` and `sessionStorage` to test writability;
@@ -145,8 +146,8 @@ cookies (`credentials: 'omit'`), and keeps no identifier on the device:
   IndexedDB database (`<= 4` pairs × `3` rounds, `<= 60ms`) and deletes it
   immediately.
 
-**Session continuity (`continuity: 'session'`, off by default).** A page that
-turns this option on keeps exactly one value in the browser:
+**Session continuity (on by default, alone with `continuity: 'session'`).** It
+keeps exactly one value in the browser:
 
 - **Where.** `sessionStorage`, under the single key `__fingerly_seal__`. Never
   `localStorage`, a cookie, IndexedDB or `window.name`. `sessionStorage` is
@@ -165,12 +166,43 @@ turns this option on keeps exactly one value in the browser:
   `setConsent('denied')` removes it immediately, and it is never read while
   consent is `pending`.
 
-With `continuity: 'none'` (the default) none of this happens: no storage is
-read or written for it and no seal is requested.
+**Device continuity (`continuity: 'device'`, on by default).** It includes
+session continuity, and on Safari on an iPhone it does two things more:
+
+- **It recognises the phone on later visits.** One value stays in
+  `localStorage` under the single key `__fingerly_mark__`: a random value signed
+  by Fingerly. It names no visitor by itself, and is honoured only for the
+  project and the page origin it was issued to. It stays until the visitor
+  clears the site's data, Safari removes it, or consent is withdrawn.
+- **It links the phone's normal and private windows.** A visitor who opens the
+  page in a private window can be answered with the visitor ID of their normal
+  window, and the other way round. This is a best match, never a certain one:
+  the answer says so with a `visitor_confidence` below 100, and a window that
+  fits two phones is linked to neither. A private window leaves nothing behind on
+  the phone.
+
+For the second, the SDK takes a few technical readings from the browser's timing,
+touch and graphics functions once consent is granted. Not where the page was
+touched, what was touched or when. They are used for the answer and not stored
+with the event. What is kept for a match is a short-lived record on our side:
+from one hour to one day for what comes from the readings and for a keyed digest
+of the phone's own IPv6 address, and 72 hours for a visitor's household network.
+
+Tell your visitors about it. Someone who opens a private window may expect not
+to be recognised, so your privacy notice and your consent text should say that
+the site recognises returning devices, private windows included, and why.
+
+- **Consent.** The value is read and written only while consent is `granted`,
+  and the readings are taken only then. `setConsent('denied')` removes the value
+  and stops the readings at once.
+- **In apps.** None of this runs inside an app's web view.
+
+A page that does not want this sets `continuity: 'none'`. Then none of it happens: no storage is
+read or written for it, and neither a seal nor a mark is requested.
 
 Reading device characteristics remains in scope for ePrivacy Art. 5(3) whether
-or not persistent storage is written (§4). Keeping the session seal is storage
-access under ePrivacy Art. 5(3) as well, and is covered by the same consent the
+or not persistent storage is written (§4). Keeping the session seal or the
+device mark is storage access under ePrivacy Art. 5(3) as well, and is covered by the same consent the
 SDK already requires before it reads anything.
 
 ## 3. Mobile (`ios` `0.4.0`, `android` `0.5.0`, and the React Native, Flutter and Lynx bridges `0.5.0`)
@@ -395,8 +427,8 @@ Every SDK and framework binding takes a `consent` option: `'granted'`,
 - Withdrawing consent mid-call aborts in-flight browser collectors and HTTP
   requests immediately; mobile SDKs re-check consent before each collector and
   before network transmission.
-- With session continuity turned on in a browser (§2.1), `setConsent('denied')`
-  also removes the session seal from `sessionStorage` at once.
+- In a browser, `setConsent('denied')` also removes the session seal from
+  `sessionStorage` and the device mark from `localStorage` at once (§2.1).
 - **The server enforces it.** Every `v: 3` submission must carry
   `"consent": "granted"`, and the API rejects anything else with `422`
   (`consent_required`).
@@ -456,6 +488,7 @@ infrastructure with the same data minimization guarantees.
 | Per-visitor daily aggregates (`agg_visitor_day`, filtered to `visitor_id != ''`) | 180 days |
 | Aggregate analytics (`agg_*_15m` / `_hour` hot tiers, `agg_*_day` cold tiers) | 45–100 days (hot), 800 days (daily totals) |
 | Short-term velocity HMAC state (Velocity Redis + ClickHouse 5m rollups) | 10 minutes in Redis, 8 days in ClickHouse |
+| Device continuity records for linking one phone's windows (§2.1) | 1 hour for the clocks, 4 hours for when the phone was started, 24 hours for the touch number, the digest of the phone's IPv6 address and visit counts, 72 hours per household network |
 | Visitor identity index (`visitor_identities`, `visitor_keys`, including the project-scoped key derived from Android `ssaid_digest`) | 180 days after `last_seen`, swept hourly, or at once on visitor erasure |
 | Mobile hardware attestation key tables (`apple_app_attest_keys`, `android_attestation_keys`) | 24-hour active lease on Android (`expires_at`); rows swept 180 days after `last_seen_at` and purged immediately on organisation/project deletion (never linked to `visitor_id`) |
 | Sealed Apple DeviceCheck tokens (when `device_check_enabled: true`) | At most 1 hour in Redis (`att:dc:hold:*`), never archived |
@@ -466,10 +499,10 @@ infrastructure with the same data minimization guarantees.
 
 - No user-visible permission prompts, biometric/PIN prompts, clipboard toasts,
   or Tor Browser / Firefox RFP canvas doorhangers (**Rule #1**)
-- No cookies in browsers, and by default no client-side storage outliving
-  `identify()`; with session continuity turned on, one signed value in
-  `sessionStorage` for the life of the tab, removed when consent is withdrawn
-  (§2.1);
+- No cookies in browsers. After consent, at most one signed value in
+  `sessionStorage` for the life of the tab and, on an iPhone, one in
+  `localStorage`. Both are removed when consent is withdrawn, and neither is
+  written with `continuity: 'none'` (§2.1);
   mobile SDKs store only a container-scoped `install_id` and local attestation
   key state, both wiped on uninstall or `deleteStoredIdentity()` (§3.1, §3.2)
 - No Keychain cross-uninstall persistence, no `UserDefaults`, and no

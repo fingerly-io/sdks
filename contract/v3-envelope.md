@@ -24,8 +24,12 @@ Both `POST /api/v1/ingest` and `POST /api/v1/identify` accept the same top-level
 | `op` | `string` | optional (Web) | Omitted for a report. `"ticket"` turns the request into a web freshness ticket request (section 1.6), whose body is `v`, `op` and `sdk` only. Any other value is refused with HTTP `400` (`code: "invalid_request"`). |
 | `ticket` | `string` | optional (Web) | The web freshness ticket from a ticket request or from the previous answer's `next_ticket` (section 1.6). A native report carrying one is refused with HTTP `400` (`code: "invalid_request"`). |
 | `ticket_pow` | `string` | optional (Web) | The proof of work for a ticket whose answer carried `pow_bits` (section 1.7). Refused on native reports like `ticket`. |
-| `continuity` | `string` | optional (Web) | `"session"` asks for `next_seal` with an identified answer (section 1.8). Omitted, no seal is issued and the page keeps nothing. Never sent on a ticket request. |
+| `continuity` | `string` | optional (Web) | `"session"` asks for `next_seal` with an identified answer (section 1.8), and `"device"` for `next_mark` as well (section 1.9). Omitted, neither is issued and the page keeps nothing. Never sent on a ticket request. |
 | `seal` | `string` | optional (Web) | With `continuity: "session"`: the `next_seal` of the previous answer in this tab (section 1.8). Unpadded `base64url`, at most 256 characters. One that does not verify is ignored. Never sent on a ticket request. |
+| `mark` | `string` | optional (Web) | With `continuity: "device"`: the last `next_mark` this browser received (section 1.9). Unpadded `base64url`, at most 256 characters. One that does not verify is ignored. Never sent on a ticket request. |
+| `clock` | `number[][]` | optional (Web) | With `continuity: "device"` on an iPhone: technical readings, at most 40 pairs of numbers (section 1.9). Not stored. Readings that cannot be used are ignored. |
+| `touch` | `integer` | optional (Web) | With `continuity: "device"` on an iPhone: a technical reading (section 1.9). Not stored with the event. One that cannot be used is ignored. |
+| `uptime` | `array` | optional (Web) | With `continuity: "device"` on an iPhone: technical readings, at most 8 triples of numbers (section 1.9). Not stored with the event. Readings that cannot be used are ignored. |
 
 ### 1.2 `AttestEnvelope` Fields
 
@@ -67,7 +71,8 @@ When `attest` is present, it is a JSON object with the following fields:
 | `attest_key_id` | `string` | whenever `attest` was sent | The `key_id` the server evaluated on this request, copied from `attest.key_id`. |
 | `next_attestation` | `AttestationChallengeOut` | native responses | Fresh stateless challenge offer piggybacked on mobile responses for `1-RTT` steady-state calls. Omitted on Web. |
 | `next_ticket` | `WebTicketOut` | Web responses | A fresh web freshness ticket for the next report from the same page, so it needs no ticket request (section 1.6). Left out when no ticket could be signed; the page then asks for one. Omitted on native. |
-| `next_seal` | `WebSealOut` | Web responses to `continuity: "session"` | The session seal to send as `seal` on the next report from this tab (section 1.8). Present only when a private window was identified and a seal could be signed. Omitted on native. |
+| `next_mark` | `string` | Web responses to `continuity: "device"` from iPhone Safari | The device mark to keep and send as `mark` from now on (section 1.9). Omitted while the mark the report carried stays valid. |
+| `next_seal` | `WebSealOut` | Web responses to `continuity: "session"` or `"device"` | The session seal to send as `seal` on the next report from this tab (section 1.8). Present only when a private window was identified and a seal could be signed. Omitted on native. |
 
 `AttestationChallengeOut` (returned both in `IdentifyOut.next_attestation` and by cold-start `POST /api/v1/attestation/challenge`):
 
@@ -197,13 +202,13 @@ The server verifies with one hash. Vector: with ticket `abc` and 8 bits, checkin
 
 A private window keeps no state between visits, and what its answer was made on can change while the tab stays open. The session seal carries one identified private window across the reports of one tab: it is the platform's own earlier answer, signed, which the page shows again on its next report. It is not an identifier the browser chooses. It names one visitor, and it is honoured only for a report from the project, the page origin and the browser profile it was issued to.
 
-The seal is opt-in per page. A page that does not ask for it sends neither field, receives no seal and keeps nothing in the browser.
+A page decides whether seals are used (see the rules below). One that does not ask for them sends neither field, receives no seal and keeps nothing in the browser.
 
 **Request.** A web report on a public key (directly, through a first-party proxy or on a hosted domain) adds
 
 | Field | Type | Presence | Description |
 |---|---|---|---|
-| `continuity` | `string` | every report of a page that turned continuity on | `"session"`. Any other value, or none, means no seal is read or issued. |
+| `continuity` | `string` | every report, unless the page set `'none'` | `"session"`, or `"device"`, which includes it. Any other value, or none, means no seal is read or issued. iPhone Safari under `"device"` uses the device mark of section 1.9 and is never sealed. |
 | `seal` | `string` | when the page holds an unexpired seal | The `seal` of the previous answer's `next_seal`. Unpadded `base64url`, at most 256 characters. |
 
 A `seal` without `continuity: "session"` is ignored. Neither field is part of a ticket request (section 1.6), whose body stays `v`, `op` and `sdk` only. A native report, or one a customer's backend relays with its secret key, is never answered with a seal, and a seal it carries is ignored.
@@ -240,8 +245,8 @@ A `seal` without `continuity: "session"` is ignored. Neither field is part of a 
 
 **Web SDK rules.**
 
-- Session continuity is off unless the page turns it on (`continuity: 'session'`). Off, the SDK sends neither field, reads and writes no storage for a seal, and ignores a `next_seal`.
-- On, send `continuity: "session"` on every report, and `seal` when a held seal has more than 10 seconds left before `expires_at`.
+- Session continuity is on by default, as part of device continuity (section 1.9). With `continuity: 'session'` it runs alone. With `'none'` the SDK sends neither field, reads and writes no storage for a seal, and ignores a `next_seal`.
+- On, send `continuity: "session"`, or `"device"`, on every report, and `seal` when a held seal has more than 10 seconds left before `expires_at`.
 - Keep the seal in `sessionStorage` only, under the single key `__fingerly_seal__`, as `{"seal":"...","expires_at":"..."}`. Never in `localStorage`, a cookie, IndexedDB or `window.name`. It lives and dies with the tab.
 - Read it only after consent is `granted`. Remove a stored value that is not a seal or has expired.
 - After an answer, store its `next_seal` in place of the held seal. When the answer carries none, remove the held seal. A replayed answer (`duplicate: true`) changes nothing: keep the held seal.
@@ -250,6 +255,29 @@ A `seal` without `continuity: "session"` is ignored. Neither field is part of a 
 - The rule of section 1.6 still holds for tickets: keep tickets in memory only; never write them to storage.
 
 ---
+
+### 1.9 Device Mark
+
+The device mark recognises iPhone Safari on later visits of a page that asks for it with `continuity: "device"`. It is a random value signed by the platform. It names no visitor, and it is honoured only for the project and the page origin it was issued to.
+
+A private window starts without one and loses its own when it closes. The server can still answer it, or the phone's normal window, with the visitor of the other one, when what the report carries supports it. Such an answer is never reported as certain: its `visitor_confidence` is at most `99`, depending on what it rests on, and the mark issued with it keeps that number on later visits. When two phones fit, neither is named.
+
+**Request.** `mark` carries the value held. `clock`, `touch` and `uptime` carry short technical readings as plain numbers: at most 40 pairs, one unsigned 32 bit integer, and at most 8 triples. What they mean is the server's decision. All four are ignored without `continuity: "device"`, and so are numbers that cannot be used. A value of another JSON type is refused like any malformed body. None of them is part of a ticket request.
+
+**Answer.** `next_mark` is present when the browser should keep a new mark: on a first visit, when the one it sent did not verify or its visitor no longer exists, and when the platform signs the same mark with a newer key. It is always absent for every other browser, on a replayed answer (`duplicate: true`), and from an answer without a visitor.
+
+**Verification, never a refusal.** A mark that is malformed, forged or issued to another project or origin is ignored and the report is answered as one without a mark.
+
+**Lifetime.** A mark does not expire by itself. It stops naming anyone when its visitor is erased, or after 180 days without a visit.
+
+**Web SDK rules.**
+
+- Device continuity is on by default (`continuity: 'device'`). A page turns it off with `'none'` or `'session'`. It includes session continuity (section 1.8) for the browsers the mark does not serve.
+- Keep the mark in `localStorage` only, under the single key `__fingerly_mark__`, as the bare string. Replace it when an answer carries `next_mark`; an answer without one changes nothing.
+- Read it only after consent is `granted`. Remove it at once when consent is set to `denied`. Remove a stored value that is not a mark.
+- Take readings in Safari on an iPhone only, from when consent is granted until it is withdrawn, and keep them in memory only. A report carries the readings there are, and `identify()` never waits for them.
+- Nothing of this runs inside an app's web view.
+- Storage that is missing or throws means no mark is held. Never block, fail or log from `identify()` on it.
 
 ## 2. `Idempotency-Key` Header Rules
 
