@@ -46,7 +46,7 @@ to the container.
   both `Origin` and validated `x-fingerly-sdk-platform` are absent (never
   synthesizing `x-fingerly-origin` from `Host` or the request URL).
 - Sends only `content-type`, `x-api-key`, `idempotency-key`, `user-agent`,
-  `sec-fetch-*`, `sec-ch-ua*` and the Web Bot Auth `signature`,
+  `sec-fetch-*`, `sec-ch-ua*` and the `signature`,
   `signature-input` and `signature-agent` when present (the code templates
   drop one over 4096 bytes, which the API would ignore; nginx and Caddy send
   it as is), and nothing else the visitor

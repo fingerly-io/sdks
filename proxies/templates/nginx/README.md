@@ -101,7 +101,7 @@ on the left are ignored. Never trust `0.0.0.0/0`.
 
 Upstream, to `https://api.fingerly.io/api/v1/ingest` only: `content-type`,
 `x-api-key`, `idempotency-key`, `user-agent`, `sec-fetch-*`, `sec-ch-ua*` and
-the Web Bot Auth `signature`, `signature-input` and `signature-agent` when
+the `signature`, `signature-input` and `signature-agent` when
 present (as sent: the API ignores one over 4096 bytes), plus the `x-fingerly-*` headers the proxy sets itself (the proxy
 key, the client address, `x-fingerly-origin` from `Origin` when present,
 `x-fingerly-sdk-platform` when matched by the lowercase `$fingerly_platform`

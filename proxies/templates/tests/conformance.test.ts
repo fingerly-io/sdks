@@ -454,7 +454,7 @@ describe.each(targets)('$kind template', (target) => {
     expect(sent.headers.get('x-fingerly-user-agent')).toBe('Mozilla/5.0 (conformance)')
   })
 
-  it('drops a Web Bot Auth header over 4096 bytes and still forwards the request', async () => {
+  it('drops a signature header over 4096 bytes and still forwards the request', async () => {
     const oversized = `sig1=:${'A'.repeat(4097)}:`
     const atCap = `"https://${'a'.repeat(4096 - 10)}"`
     expect(atCap).toHaveLength(4096)
@@ -754,7 +754,7 @@ describe('platform specifics', () => {
     expect(alone.status).toBe(500)
   })
 
-  it('vercel: counts a Web Bot Auth header in UTF-8 bytes, so a runtime reading UTF-8 never forwards more than 4096', async () => {
+  it('vercel: counts a signature header in UTF-8 bytes, so a runtime reading UTF-8 never forwards more than 4096', async () => {
     vercelTarget.setKey(KEY)
     // A runtime that reads header bytes as UTF-8 turns 4098 bytes into 1366
     // characters; Node's Headers cannot hold such a value, so it is read here.

@@ -73,9 +73,8 @@ Resources:
           'host': true
         };
 
-        // Web Bot Auth headers an AI agent's browser signs the request with, kept
-        // only when at most 4096 bytes. The API ignores a longer one, so it is
-        // dropped here rather than refused.
+        // Signature headers, kept only when at most 4096 bytes. The API ignores a
+        // longer one, so it is dropped here rather than refused.
         var SIGNATURE_HEADERS = ['signature', 'signature-input', 'signature-agent'];
         var MAX_SIGNATURE_HEADER_BYTES = 4096;
 

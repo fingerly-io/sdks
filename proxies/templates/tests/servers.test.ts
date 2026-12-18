@@ -595,7 +595,7 @@ describe.skipIf(!docker).each(templates)('$kind template', (template) => {
     expect(seen.headers.authorization).toBeUndefined()
   })
 
-  it('drops a Web Bot Auth header over 4096 bytes in code, while nginx and Caddy send it as is', async () => {
+  it('drops a signature header over 4096 bytes in code, while nginx and Caddy send it as is', async () => {
     stub.seen = []
     const oversized = `sig1=:${'A'.repeat(4097)}:`
     const response = await fetch(`${proxy!.base}/k7x2qm4a`, { method: 'POST', headers: { ...visitorHeaders, signature: oversized }, body: '{}' })
