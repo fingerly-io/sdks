@@ -24,9 +24,12 @@ if (check) {
 }
 // Each SDK repository is tested on its own, so it carries a copy of every
 // contract file its tests read, under its own contract/ directory.
+// The native SDKs' contract tests read every identify_* fixture (ADR 0037).
+// FINGERLY_ANDROID_DIR and FINGERLY_IOS_DIR point at another checkout, such
+// as a release worktree.
 const copies = {
-  '../client/mobile/android': ['v3-manifest.json'],
-  '../client/mobile/ios': ['v3-manifest.json'],
+  [process.env.FINGERLY_ANDROID_DIR ?? '../client/mobile/android']: ['v3-manifest.json', 'fixtures.json'],
+  [process.env.FINGERLY_IOS_DIR ?? '../client/mobile/ios']: ['v3-manifest.json', 'fixtures.json'],
 }
 for (const [repo, names] of Object.entries(copies)) {
   const repoDir = resolve(root, repo)
