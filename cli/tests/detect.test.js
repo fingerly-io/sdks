@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -88,4 +88,21 @@ test('the Android line has the newest release, and a known one when it cannot be
   assert.equal(await latestAndroid(xml('9.8.7')), '9.8.7')
   assert.match(await latestAndroid(xml('") } evil(')), /^\d+\.\d+\.\d+$/)
   assert.match(await latestAndroid('http://127.0.0.1:1/'), /^\d+\.\d+\.\d+$/)
+})
+
+test('the version shown for Swift and Android is of the current major release', async () => {
+  const web = JSON.parse(readFileSync(new URL('../../client/web/core/package.json', import.meta.url), 'utf8'))
+  const major = web.version.split('.')[0]
+  assert.equal((await latestAndroid('http://127.0.0.1:1/')).split('.')[0], major)
+  const [[, line]] = await detect(project({ 'Package.swift': '' })).lines()
+  assert.match(line, new RegExp(`from: "${major}\\.`))
+})
+
+test('a .NET project gets its guide', () => {
+  for (const file of ['Shop.csproj', 'Shop.sln']) {
+    const found = detect(project({ [file]: '' }))
+    assert.equal(found.name, '.NET')
+    assert.equal(found.source, file)
+    assert.match(found.guide, /sdks\/dotnet$/)
+  }
 })

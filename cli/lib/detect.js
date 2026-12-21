@@ -32,7 +32,7 @@ const androidLines = (version) => [
 ]
 const ANDROID_REPOSITORY = 'https://maven.fingerly.io/io/fingerly/fingerly/maven-metadata.xml'
 /** The release to show when the repository cannot be asked. Gradle offers the newer ones from there. */
-const KNOWN_ANDROID = '0.5.2'
+const KNOWN_ANDROID = '1.0.0'
 
 /** The newest Android release, from the repository Gradle will download it from. */
 export async function latestAndroid(url = ANDROID_REPOSITORY) {
@@ -50,7 +50,7 @@ const XCODE_LINES = [
   ['Package', 'https://github.com/fingerly-io/sdk-ios'],
 ]
 const SWIFTPM_LINES = [
-  ['dependencies', '.package(url: "https://github.com/fingerly-io/sdk-ios", from: "0.4.2")'],
+  ['dependencies', '.package(url: "https://github.com/fingerly-io/sdk-ios", from: "1.0.0")'],
   ['target', '.product(name: "Fingerly", package: "sdk-ios")'],
 ]
 
@@ -65,6 +65,7 @@ const OTHER_STACKS = [
   { file: 'pom.xml', name: 'Java', guide: 'sdks/java' },
   { file: 'build.gradle.kts', name: 'Java', guide: 'sdks/java' },
   { file: 'build.gradle', name: 'Java', guide: 'sdks/java' },
+  { file: /\.(csproj|fsproj|sln|slnx)$/, name: '.NET', guide: 'sdks/dotnet' },
 ]
 
 const LOCKFILES = [
@@ -120,7 +121,14 @@ function mobileStack(dir) {
   return null
 }
 
-const otherStack = ({ name, file, guide }) => ({ name, source: file, packages: [], installed: [], guide: `${DOCS}/${guide}` })
+/** A server project in another language, or null. A pattern names a file by its extension. */
+function otherStack(dir) {
+  for (const { file, name, guide } of OTHER_STACKS) {
+    const source = typeof file === 'string' ? existsSync(join(dir, file)) && file : readdirSync(dir).find((entry) => file.test(entry))
+    if (source) return { name, source, packages: [], installed: [], guide: `${DOCS}/${guide}` }
+  }
+  return null
+}
 
 /**
  * What to do in `dir`: the stack, the packages still missing or the lines to
@@ -137,8 +145,7 @@ export function detect(dir) {
   const manifest = join(dir, 'package.json')
   // A Laravel or Rails app also has a package.json, for its assets, and a
   // mobile app may have a Gemfile, for its release scripts.
-  const file = OTHER_STACKS.find((stack) => existsSync(join(dir, stack.file)))
-  const other = mobileStack(dir) ?? (file ? otherStack(file) : null)
+  const other = mobileStack(dir) ?? otherStack(dir)
   if (!existsSync(manifest)) return other
 
   let pkg
