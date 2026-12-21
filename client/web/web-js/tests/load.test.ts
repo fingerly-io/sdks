@@ -20,4 +20,15 @@ describe('load()', () => {
     }).not.toThrow()
     await expect(result).rejects.toBeInstanceOf(TypeError)
   })
+
+  it.each(['fly_sk_development_test', 'fly_px_development_test', 'fly_mk_test'])(
+    'rejects the server key %s before anything is sent',
+    async (apiKey) => {
+      let result: Promise<unknown> | undefined
+      expect(() => {
+        result = load({ apiKey, consent: 'granted' })
+      }).not.toThrow()
+      await expect(result).rejects.toMatchObject({ name: 'TransportError', code: 'backend_key' })
+    },
+  )
 })

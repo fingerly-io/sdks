@@ -116,7 +116,7 @@ describe('load() in an app (F-01 DPLA-safe embedded subset)', () => {
     vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const deviceProbe = vi.fn(() => 1)
-    const submit = vi.fn(async () => ({ request_id: 'r', visitor_id: '' }))
+    const submit = vi.fn(async () => ({ request_id: 'r', visitor: { id: null, identifiable: false } }))
 
     const fingerly = await load({
       apiKey: 'fly_pk_development_test',

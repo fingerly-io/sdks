@@ -110,8 +110,8 @@
 
       function renderAnswer(result) {
         const rows = [
-          ['suspectScore', result.suspectScore ?? 'hidden'],
-          ['suspectLevel', result.suspectLevel ?? 'hidden'],
+          ['risk.score', result.risk?.score ?? 'hidden'],
+          ['risk.level', result.risk?.level ?? 'hidden'],
           ['signals', 'read on your backend'],
         ]
         $('answer').innerHTML = rows
@@ -193,7 +193,7 @@
             renderIntegrity(result.report.integrity)
             renderSources(result.report.sources)
             $('raw').textContent = JSON.stringify(
-              { v: 3, sdk: { platform: 'web', version: '0.8.0' }, consent: 'granted', signals: result.report },
+              { v: 3, sdk: { platform: 'web', version: Fingerly.SDK_VERSION }, consent: 'granted', signals: result.report },
               null,
               2,
             )
@@ -202,11 +202,11 @@
           } else {
             const report = await fingerly.collect()
             renderStats(report, '')
-            renderAnswer({ suspectScore: null, suspectLevel: null })
+            renderAnswer({ risk: null })
             renderIntegrity(report.integrity)
             renderSources(report.sources)
             $('raw').textContent = JSON.stringify(
-              { v: 3, sdk: { platform: 'web', version: '0.8.0' }, consent: 'granted', signals: report },
+              { v: 3, sdk: { platform: 'web', version: Fingerly.SDK_VERSION }, consent: 'granted', signals: report },
               null,
               2,
             )

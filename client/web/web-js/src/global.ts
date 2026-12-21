@@ -7,3 +7,16 @@
  */
 
 export { load, browserSources, inspectIntegrity, ConsentError, FingerlyClient, SOURCE, TransportError } from './index.js'
+// The named values, so a page without a bundler compares with a constant.
+export {
+  AgentDetection,
+  Confidence,
+  ConsentState,
+  Continuity,
+  EventState,
+  IncognitoDetection,
+  isSuspiciousLevel,
+  SDK_VERSION,
+  Signal,
+  SuspectLevel,
+} from './index.js'

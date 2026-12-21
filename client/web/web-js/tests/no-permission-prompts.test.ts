@@ -427,9 +427,8 @@ describe('full runtime pipeline prompt & Gecko RFP pixel-readback spies', () => 
               submitted.push(submission)
               return {
               request_id: 'req_rfp',
-              visitor_id: '',
-              identifiable: false,
               state: 'enriched',
+              visitor: { id: null, identifiable: false },
               }
             },
           },
@@ -480,9 +479,8 @@ describe('full runtime pipeline prompt & Gecko RFP pixel-readback spies', () => 
         transport: {
           submit: async () => ({
             request_id: 'req_std',
-            visitor_id: 'vis_std',
-            identifiable: true,
             state: 'enriched',
+            visitor: { id: 'vis_std', identifiable: true },
           }),
         },
       })

@@ -309,7 +309,7 @@
     <script src="../dist/browser.global.js"></script>
     <script>
       const NATIVE = [
-        ['Frida instrumentation', 'iOS + Android SDK'],
+        ['Instrumentation detected', 'iOS + Android SDK'],
         ['Man-in-the-middle attack', 'iOS + Android SDK'],
         ['VPN (mobile carrier)', 'iOS + Android SDK'],
         ['Factory reset timestamp', 'iOS + Android SDK'],
@@ -410,22 +410,22 @@
         $('identification').innerHTML = [
           row(
             'Visitor ID',
-            answer?.visitorId
-              ? esc(answer.visitorId)
+            answer?.visitor.id
+              ? esc(answer.visitor.id)
               : `<span class="text-haze">${answer ? 'Not identified' : '—'}</span>`,
             'text-cyan-300',
           ),
           row(
             'Confidence',
-            answer?.visitorId ? `${answer.visitorConfidence}%` : '—',
+            answer?.visitor.id ? `${answer.visitor.confidence}%` : '—',
           ),
           row(
             'Seen before',
-            answer?.visitorId ? (answer.visitorIsNew ? 'No, first visit' : 'Yes') : '—',
+            answer?.visitor.id ? (answer.visitor.isNew ? 'No, first visit' : 'Yes') : '—',
           ),
           row('Browser', esc(describeBrowser(nav.user_agent)) || '—'),
           row('Operating system', esc(describeOS(nav.user_agent, nav.platform)) || '—'),
-          row('Identifiable', answer ? (answer.identifiable ? 'Yes' : 'No, signals too thin') : '—'),
+          row('Identifiable', answer ? (answer.visitor.identifiable ? 'Yes' : 'No, signals too thin') : '—'),
           row('Answered before', answer ? (answer.duplicate ? 'Yes, replayed' : 'No') : '—'),
           row('Request ID', answer?.requestId ? esc(answer.requestId) : '—'),
         ].join('')
@@ -440,33 +440,33 @@
         // null rather than truthiness: zero means "scored, nothing fired" and
         // deserves the emerald gauge. Null is "hidden": a key can withhold the
         // score, and the page cannot tell that from an unscored check.
-        const scored = answer != null && answer.suspectScore !== null
+        const scored = answer != null && answer.risk !== null
 
         if (!scored) {
           $('score-value').textContent = answer ? 'hidden' : '—'
           $('score-threshold').textContent = answer ? 'read it on your backend' : `of ${DEFAULT_THRESHOLD}`
           $('level-pill').className =
             'rounded-full border border-ink-600 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-haze'
-          $('level-pill').textContent = answer ? (answer.suspectLevel ?? 'hidden') : '—'
+          $('level-pill').textContent = answer ? 'hidden' : '—'
           $('score-source').textContent = '—'
           arc.setAttribute('stroke-dashoffset', CIRCUMFERENCE)
           return
         }
 
-        const ratio = Math.max(0, Math.min(1, answer.suspectScore / DEFAULT_THRESHOLD))
+        const ratio = Math.max(0, Math.min(1, answer.risk.score / DEFAULT_THRESHOLD))
         arc.setAttribute('stroke-dashoffset', CIRCUMFERENCE * (1 - ratio))
 
-        $('score-value').textContent = answer.suspectScore
+        $('score-value').textContent = answer.risk.score
         $('score-threshold').textContent = `of ${DEFAULT_THRESHOLD}`
 
         const tone =
-          answer.suspectLevel === 'high'
+          answer.risk.level === Fingerly.SuspectLevel.High
             ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-            : answer.suspectLevel === 'medium'
+            : answer.risk.level === Fingerly.SuspectLevel.Medium
               ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
               : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
         $('level-pill').className = `rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] ${tone}`
-        $('level-pill').textContent = answer.suspectLevel ?? 'hidden'
+        $('level-pill').textContent = answer.risk.level
 
         // The band is the server's, and it used the threshold it was
         // configured with. The gauge shows the shipped default because that is
@@ -541,7 +541,7 @@
             ? (state.answer ?? { note: 'No answer yet. Configure an endpoint and a public SDK key.' })
             : {
                 v: 3,
-                sdk: { platform: 'web', version: '0.8.0' },
+                sdk: { platform: 'web', version: Fingerly.SDK_VERSION },
                 consent: 'granted',
                 signals: state.report,
                 tag: 'playground',

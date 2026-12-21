@@ -19,16 +19,16 @@
 
 ## What is this
 
-`@fingerly/web-js` is the Fingerly browser SDK (`0.7.0`, wire contract `v: 3`).
+`@fingerly/web-js` is the Fingerly browser SDK (`1.0.0`, wire contract `v: 3`).
 It reads the signals a browser exposes in a single pass (`350 ms` by default),
 sends them to Fingerly in one request, and returns the server's answer: a
-`requestId`, a stable `visitorId`, whether the visitor is `identifiable`, and
-an optional `suspectScore` and `suspectLevel`. With it you can recognise
+`requestId`, the `visitor` (a stable `id`, whether the visitor is
+`identifiable`, `isNew` and `confidence`) and the `risk` (`score` and `level`). With it you can recognise
 returning visitors and spot automation, tampering and abuse.
 [Fingerly](https://fingerly.io) helps you protect signups, logins and payments
 from fraud and abuse.
 
-Using a framework? The `0.7.0` bindings wrap this package and install it for you:
+Using a framework? The `1.0.0` bindings wrap this package and install it for you:
 [`@fingerly/react`](https://www.npmjs.com/package/@fingerly/react),
 [`@fingerly/vue`](https://www.npmjs.com/package/@fingerly/vue),
 [`@fingerly/next`](https://www.npmjs.com/package/@fingerly/next),
@@ -39,7 +39,7 @@ Using a framework? The `0.7.0` bindings wrap this package and install it for you
 > **Not for apps.** Do not embed this SDK in an app's web view (iOS or macOS
 > `WKWebView`, Android `WebView`, Capacitor, Cordova, Ionic, React Native WebView,
 > Flutter WebView, Electron). Inside an app's web view it runs only checks that
-> identify no one, and the server returns `visitorId: ""`. Use the Fingerly iOS
+> identify no one, and the answer's `visitor.id` is `null`. Use the Fingerly iOS
 > or Android SDK, or the React Native, Flutter or Lynx bridge, there. See
 > section 3.3 of the
 > [privacy notes](https://github.com/fingerly-io/sdks/blob/main/docs/privacy.md).
@@ -105,9 +105,15 @@ report is sent without a ticket. When the SDK key asks for proof of work, the SD
 a Worker (or in short time slices when the page's Content Security Policy
 refuses `blob:` workers) within 1500 ms, starting as soon as the ticket arrives.
 
-`visitorId` is `""` and `visitorIsNew` is `false` whenever `identifiable` is
-`false`, when the report came from an app's web view, or when an unmatched web
-report is high-risk.
+```ts
+const { requestId, visitor, risk } = await fingerly.identify()
+// visitor: { id: string | null, identifiable, isNew, confidence (0 to 100) }
+// risk: { score, level } | null
+```
+
+`visitor.id` is `null` and `visitor.isNew` is `false` whenever
+`visitor.identifiable` is `false`, when the report came from an app's web view,
+or when an unmatched web report is high-risk.
 
 ## Contents
 
@@ -132,9 +138,10 @@ report is high-risk.
 ## Reading the answer
 
 This package collects and sends. Everything about the score is decided on the
-server, under the weights you set: `suspectLevel` (`'low' | 'medium' | 'high'`)
-is the band, and it and `suspectScore` are `null` when absent (unscored, or
-hidden by `hide_client_score` on the SDK key), which is not a clean result.
+server, under the weights you set: `risk.level` (`SuspectLevel.Low`,
+`SuspectLevel.Medium` or `SuspectLevel.High`) is the band of `risk.score`, and
+`risk` is `null` when absent (unscored, or hidden by `hide_client_score` on the
+SDK key), which is not a clean result.
 They are a UI hint only: whoever controls the page controls every branch in it,
 so never gate an action on them in the browser.
 
@@ -153,7 +160,7 @@ described in
 ```ts
 // server (Node.js), never in the page
 import { BlockList } from 'node:net'
-import { Fingerly, FingerlyAPIError } from '@fingerly/node'
+import { Fingerly, FingerlyAPIError, SuspectLevel } from '@fingerly/node'
 
 const fingerly = new Fingerly({ secretKey: process.env.FINGERLY_SECRET_KEY })
 const MAX_AGE_MS = 2 * 60 * 1000
@@ -162,26 +169,28 @@ const MAX_AGE_MS = 2 * 60 * 1000
 // the attempt your server issued), never from the request body. clientIp is
 // the address of this post, as your framework resolves it.
 export async function decide(requestId: string, expectedTag: string, clientIp: string) {
-  let event
+  let read
   try {
-    event = await fingerly.events.get(requestId)                       // 1. it exists
+    read = await fingerly.events.get(requestId)                            // 1. it exists
   } catch (error) {
     if (error instanceof FingerlyAPIError && error.isPending) return 'retry'
     if (error instanceof FingerlyAPIError && error.code === 'event_not_found') return 'refuse'
     throw error
   }
+  const { event } = read
   if (event.tag !== expectedTag) return 'refuse'                           // 2. this action
   if (Date.now() - Date.parse(event.occurred_at) > MAX_AGE_MS) return 'refuse' // 3. recent
-  if (!event.identifiable || event.suspect_score === null) return 'refuse' // 4. identifiable and scored
-  if (event.suspect_level === 'high') return 'review'                      // 5. your policy
+  if (!event.visitor.identifiable || event.risk === null) return 'refuse'  // 4. identifiable and scored
+  if (event.risk.level === SuspectLevel.High) return 'review'              // 5. your policy
   // 6. another network than this post: step up (for example a second factor)
-  if (!event.ip_network || !inNetwork(clientIp, event.ip_network)) return 'challenge'
-  if (event.suspect_level === 'medium') return 'challenge'
+  const network = event.network?.ip_network
+  if (!network || !inNetwork(clientIp, network)) return 'challenge'
+  if (event.risk.level === SuspectLevel.Medium) return 'challenge'
   return 'allow'
 }
 
-// ip_network is the /24 (IPv4) or /40 (IPv6) the identification came from;
-// the API never returns the address itself.
+// network.ip_network is the /24 (IPv4) or /40 (IPv6) the identification came
+// from; the API never returns the address itself.
 function inNetwork(ip: string, cidr: string): boolean {
   const [base = '', bits = '0'] = cidr.split('/')
   const type = base.includes(':') ? 'ipv6' : 'ipv4'
@@ -323,14 +332,14 @@ off.
 const fingerly = await load({ apiKey: 'fly_pk_production_…' })
 
 form.addEventListener('submit', async () => {
-  const { visitorId, visitorConfidence } = await fingerly.identify()
+  const { visitor } = await fingerly.identify()
 })
 ```
 
 - A returning iPhone keeps its visitor ID through one signed value in
   `localStorage`, under the single key `__fingerly_mark__`.
 - Its normal and private windows can answer with one visitor ID, in either
-  order. `visitorConfidence` is then at most 99. At 75 or less, treat it as a
+  order. `visitor.confidence` is then at most 99. At 75 or less, treat it as a
   strong hint: do not block or sign anyone in on it alone.
 - When the windows cannot be linked, a private one gets a new visitor ID or
   none. The risk score is answered either way.
@@ -452,13 +461,13 @@ not an error.
 
 ## Without a bundler
 
-The package (`0.7.0`) includes a minified IIFE script-tag build,
+The package (`1.0.0`) includes a minified IIFE script-tag build,
 `dist/browser.global.js`, which defines a global `Fingerly`. Serve that file
 from your own origin under a neutral path (for example copied from
-`@fingerly/web-js@0.6.0/dist/browser.global.js`) and load it before your code:
+`@fingerly/web-js@1.0.0/dist/browser.global.js`) and load it before your code:
 
 ```html
-<script src="/assets/app-core-0.7.0.js"></script>
+<script src="/assets/app-core-1.0.0.js"></script>
 <script>
   Fingerly.load({ apiKey: 'fly_pk_production_…', consent: 'granted' })
     .then((fingerly) => fingerly.identify({ tag: 'login' }))
@@ -466,15 +475,20 @@ from your own origin under a neutral path (for example copied from
 </script>
 ```
 
+The global also carries the named values (`Fingerly.SuspectLevel`,
+`Fingerly.Signal`, `Fingerly.ConsentState` and the rest), `isSuspiciousLevel`
+and `SDK_VERSION`.
+
 ## TypeScript
 
 The package ships its own types (`dist/index.d.ts`), as ES modules and CommonJS.
 It exports `FingerlyOptions` for `load()`, and re-exports the types you receive
 so you do not need the kernel as a dependency: `IdentifyOptions`,
-`CollectOptions`, `IdentifyResult`, `ConsentState`, `IncognitoDetection`,
+`CollectOptions`, `IdentifyResult`, `IdentifyVisitor`, `IdentifyRisk`,
+`ConsentState`, `IncognitoDetection`,
 `SuspectLevel`, `SignalReport`, `SignalOutcome`, `SignalStatus`,
 `IntegrityReport`, `Lie` and `Confidence`. The values `FingerlyClient`,
-`ConsentError`, `TransportError` and `isSuspiciousLevel` are exported too, so a
+`ConsentError`, `TransportError`, `isSuspiciousLevel` and `SDK_VERSION` are exported too, so a
 handler can branch with `instanceof`. The package is side-effect free, so a
 bundler can tree shake what you do not import.
 

@@ -44,7 +44,7 @@ describe('consent', () => {
     const bodies: Record<string, unknown>[] = []
     const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)))
-      return new Response('{"request_id":"req_1","visitor_id":"vis_1","identifiable":true}', {
+      return new Response('{"request_id":"req_1","state":"enriched","duplicate":false,"visitor":{"id":"vis_1","identifiable":true,"is_new":false,"confidence":96},"risk":{"score":4,"level":"low"}}', {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
@@ -53,15 +53,16 @@ describe('consent', () => {
 
     const fingerly = await load({ apiKey: 'fly_pk_development_test', consent: 'granted', sources })
     const result = await fingerly.identify()
-    expect(result.visitorId).toBe('vis_1')
+    expect(result.visitor).toEqual({ id: 'vis_1', identifiable: true, isNew: false, confidence: 96 })
+    expect(result.risk).toEqual({ score: 4, level: 'low' })
 
     // One ticket request beside collection, then one report.
     expect(bodies).toHaveLength(2)
-    expect(bodies[0]).toEqual({ v: 3, op: 'ticket', sdk: { platform: 'web', version: '0.8.1' } })
+    expect(bodies[0]).toEqual({ v: 3, op: 'ticket', sdk: { platform: 'web', version: '1.0.0' } })
     expect(bodies[1]).toMatchObject({
       v: 3,
       consent: 'granted',
-      sdk: { platform: 'web', version: '0.8.1' },
+      sdk: { platform: 'web', version: '1.0.0' },
     })
   })
 
@@ -76,7 +77,7 @@ describe('consent', () => {
     }))
     const fetchImpl = vi.fn(
       async () =>
-        new Response('{"request_id":"req_1","visitor_id":"vis_1"}', {
+        new Response('{"request_id":"req_1","visitor":{"id":"vis_1"}}', {
           status: 200,
           headers: { 'content-type': 'application/json' },
         }),
@@ -94,7 +95,7 @@ describe('consent', () => {
     fingerly.setConsent('granted')
     const result = await fingerly.identify()
 
-    expect(result.visitorId).toBe('vis_1')
+    expect(result.visitor.id).toBe('vis_1')
     expect(runs.length).toBeGreaterThan(0)
     // The ticket request and the report.
     expect(fetchImpl).toHaveBeenCalledTimes(2)

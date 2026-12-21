@@ -677,7 +677,7 @@ describe('the interaction source in the SDK', () => {
       'fetch',
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
         bodies.push(JSON.parse(String(init?.body)))
-        return new Response('{"request_id":"req_1","visitor_id":"vis_1","identifiable":true}', {
+        return new Response('{"request_id":"req_1","visitor":{"id":"vis_1","identifiable":true}}', {
           status: 200,
           headers: { 'content-type': 'application/json' },
         })

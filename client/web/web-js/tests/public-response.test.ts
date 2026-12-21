@@ -22,24 +22,22 @@ async function identify(answer: Record<string, unknown>) {
 
 describe('what a public caller is told', () => {
   it.each([
-    ['a score', { suspect_score: 7, suspect_level: 'low' }, 7, 'low', false],
-    ['no score', {}, null, null, null],
+    ['a score', { risk: { score: 7, level: 'low' } }, { score: 7, level: 'low' }, false],
+    ['no score', { risk: null }, null, null],
     [
-      'a proxy passing signals through',
-      { suspect_score: 22, suspect_level: 'medium', triggers: [TRIGGER] },
-      22,
-      'medium',
+      'a proxy passing signals and the threshold through',
+      { risk: { score: 22, level: 'medium', threshold: 40 }, triggers: [TRIGGER] },
+      { score: 22, level: 'medium' },
       true,
     ],
   ] as const)(
     '%s: absent stays null and no signal is surfaced',
-    async (_name, answer, score, level, suspicious) => {
+    async (_name, answer, risk, suspicious) => {
       const result = await identify(answer)
 
       expect(result.requestId).toBe('req_public')
-      expect(result.suspectScore).toBe(score)
-      expect(result.suspectLevel).toBe(level)
-      expect(isSuspiciousLevel(result.suspectLevel)).toBe(suspicious)
+      expect(result.risk).toEqual(risk)
+      expect(isSuspiciousLevel(result.risk?.level)).toBe(suspicious)
       expect(result).not.toHaveProperty('triggers')
       expect(result).not.toHaveProperty('verdicts')
     },
