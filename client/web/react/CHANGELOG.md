@@ -7,6 +7,8 @@
   (`score` and `level`, or `null` when unscored or hidden) beside `requestId`,
   `state` and `duplicate`. `isSuspicious` reads `risk.level`.
 - `IdentifyVisitor` and `IdentifyRisk` are exported as types.
+- A store passed to `FingerlyProvider` starts what its consent allows when the
+  provider mounts, not at the first identification.
 - From 1.0.0 the package follows semantic versioning.
 - A refusal removes the values an earlier visit kept, also before the first
   identification.

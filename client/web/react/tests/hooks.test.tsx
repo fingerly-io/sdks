@@ -227,6 +227,24 @@ describe('FingerlyProvider', () => {
     })
   })
 
+  it('starts what the consent of a store built elsewhere allows', async () => {
+    const { createFingerlyStore } = await import('../src/store.js')
+    const granted = createFingerlyStore({
+      apiKey: 'pk_request',
+      consent: 'granted',
+      agentDetection: 'interaction',
+    })
+    render(<FingerlyProvider store={granted}>{null}</FingerlyProvider>)
+    await vi.waitFor(() => expect(loadMock).toHaveBeenCalledTimes(1))
+    expect(granted.getState().consent).toBe('granted')
+
+    loadMock.mockClear()
+    const pending = createFingerlyStore({ apiKey: 'pk_other', agentDetection: 'interaction' })
+    render(<FingerlyProvider store={pending}>{null}</FingerlyProvider>)
+    await act(async () => undefined)
+    expect(loadMock).not.toHaveBeenCalled()
+  })
+
   it('passes continuity through from the provider props', async () => {
     const { latest, element } = probe(() => useIdentify())
     render(

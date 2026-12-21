@@ -39,7 +39,7 @@ export function FingerlyProvider(props: FingerlyProviderProps): ReactNode {
     continuity,
     agentDetection,
     consent,
-  } = props as FingerlyProviderProps & FingerlyReactOptions
+  } = props as FingerlyReactOptions & { children?: ReactNode; store?: FingerlyStore }
 
   const endpointsKey =
     endpoints === undefined || typeof endpoints === 'string' ? endpoints : JSON.stringify(endpoints)
@@ -68,7 +68,10 @@ export function FingerlyProvider(props: FingerlyProviderProps): ReactNode {
   )
 
   useEffect(() => {
-    if (!store && consent !== undefined) created.setConsent(consent)
+    // A store of the caller's own keeps its own answer. Repeating it here, in the
+    // browser, starts what that answer allows, as the `consent` prop does.
+    if (store) store.setConsent(store.getState().consent)
+    else if (consent !== undefined) created.setConsent(consent)
   }, [store, created, consent])
 
   return <FingerlyContext value={store ?? created}>{children}</FingerlyContext>
