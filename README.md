@@ -26,9 +26,8 @@ driven by Turborepo) for the browser SDK and its framework bindings, and it moun
 SDKs, the server SDKs and the Cloudflare Worker proxy as git submodules, each of them an
 independently versioned repository.
 
-The browser SDK and its bindings are at `0.6.0`, the mobile SDKs and bridges are at `0.4.0`, every
-server SDK is at `0.4.1`, and the Cloudflare Worker proxy is at `0.4.0`. All of them speak wire
-contract `v: 3`.
+Every client and server SDK is at `1.0.0`, and the Cloudflare Worker proxy is at `0.4.0`. All of
+them speak wire contract `v: 3`.
 
 Pick the SDK for your platform below. Each one has its own README and a page on
 [docs.fingerly.io](https://docs.fingerly.io/docs/sdks).
@@ -82,9 +81,9 @@ The native iOS and Android SDKs are closed binaries under the Fingerly SDK Licen
 `sdk-ios` and `sdk-android` repositories hold the install notes and the licence, not source. The
 React Native, Flutter and Lynx bridges are open source under Apache-2.0.
 
-On Android, two optional sibling artifacts sit next to `io.fingerly:fingerly:0.4.0`:
-`io.fingerly:fingerly-app-checks:0.4.0` (opt-in package visibility) and
-`io.fingerly:fingerly-play-integrity:0.4.0` (Play Integrity token binding). Neither is added to
+On Android, two optional sibling artifacts sit next to `io.fingerly:fingerly:1.0.0`:
+`io.fingerly:fingerly-app-checks:1.0.0` (opt-in package visibility) and
+`io.fingerly:fingerly-play-integrity:1.0.0` (Play Integrity token binding). Neither is added to
 the core artifact.
 
 ### Server
@@ -145,7 +144,7 @@ byte, along with the edge's TLS metadata.
 3. Load it and identify the visitor:
 
    ```ts
-   import { load } from '@fingerly/web-js'
+   import { load, SuspectLevel } from '@fingerly/web-js'
 
    // Consent defaults to 'pending', which collects and sends nothing. Pass
    // 'granted' only once you have consent (or know none is required for this
@@ -157,12 +156,12 @@ byte, along with the edge's TLS metadata.
      incognitoDetection: 'standard', // the default; 'extended' is needed for Chrome incognito and writes to storage
    })
    const result = await fingerly.identify({ tag: 'checkout' })
-   const { requestId, visitorId, identifiable, suspectScore, suspectLevel } = result
+   const { requestId, visitor, risk } = result
 
-   // visitorId is "" whenever identifiable is false, inside an app's web view,
-   // or when an unmatched web report is high-risk.
-   // suspectScore and suspectLevel can be null: not scored, or hidden by the key.
-   if (suspectLevel === 'high') {
+   // visitor.id is null whenever visitor.identifiable is false: inside an app's
+   // web view, for example, or when an unmatched web report is high-risk.
+   // risk is null when the check was not scored, or when the key hides the score.
+   if (risk?.level === SuspectLevel.High) {
      // an interface hint only: your backend reads the event and decides
    }
 
@@ -172,11 +171,11 @@ byte, along with the edge's TLS metadata.
 
 `identify()` collects in a single pass (a `350 ms` wall-clock budget by default) and submits once
 to `POST /api/v1/ingest`, with no follow-up requests. It resolves with the server's answer:
-`requestId`, `visitorId`, `identifiable` and, unless `hide_client_score` on the key hides them,
-`suspectScore` and `suspectLevel`. A hidden score looks the same as an unscored one. `visitorId`
-is `""` and `visitorIsNew` is `false` whenever `identifiable` is `false`, when the report came
-from an app's web view, or when an unmatched web submission is high-risk. Each browser report
-carries a single-use freshness ticket from the server, so a recorded report cannot be replayed.
+`requestId`, `state`, `duplicate`, `visitor` (`id`, `identifiable`, `isNew`, `confidence`) and,
+unless `hide_client_score` on the key hides it, `risk` (`score`, `level`). A hidden score looks the
+same as an unscored one: `risk` is `null`. `visitor.id` is `null` and `visitor.isNew` is `false`
+whenever `visitor.identifiable` is `false`, which includes a report from an app's web view and an
+unmatched web submission that is high-risk. Each browser report carries a single-use freshness ticket from the server, so a recorded report cannot be replayed.
 
 `collect()` assembles the `SignalReport` locally and sends nothing; it still requires consent to
 be `granted`.
@@ -250,7 +249,7 @@ separate repositories (see [`.gitmodules`](.gitmodules)):
 | `server/php` | PHP server SDK | Submodule: [`sdk-php`](https://github.com/fingerly-io/sdk-php) |
 | `proxies/cloudflare` | Cloudflare Worker proxy | Submodule: [`cloudflare-worker-proxy`](https://github.com/fingerly-io/cloudflare-worker-proxy), with its own workspace |
 | `proxies/templates` | Ready-made proxy templates: private, never published, here for their tests | This repository |
-| `contract` | API contract synced from the Fingerly API's OpenAPI spec (`v3-envelope.md`, `v3-manifest.json`); the sync point for the API shape across every SDK and panel consumer. Server SDKs vendor snapshots so they can build and test independently. `node contract/sync.mjs` also copies `v3-manifest.json` into the Android and iOS repositories' own `contract/`, and `--check` fails when a copy drifts | This repository |
+| `contract` | API contract synced from the Fingerly API's OpenAPI spec (`v3-envelope.md`, `v3-manifest.json`); the sync point for the API shape across every SDK and panel consumer. Server SDKs vendor snapshots so they can build and test independently. `node contract/sync.mjs` also copies `v3-manifest.json` and `fixtures.json` into the Android and iOS repositories' own `contract/`, and `--check` fails when a copy drifts | This repository |
 | `docs` | Collection notice and browser notes ([`privacy.md`](docs/privacy.md), [`hardened-browsers.md`](docs/hardened-browsers.md), [`private-browsing-matrix.md`](docs/private-browsing-matrix.md)) | This repository |
 | `scripts` | Release and pack-check scripts | This repository |
 
@@ -403,7 +402,7 @@ Bump the package's `version` and merge to `main`. The Release workflow
 ([`.github/workflows/release.yml`](.github/workflows/release.yml), steps in
 [`scripts/release-npm.mjs`](scripts/release-npm.mjs)) then publishes every npm package whose
 version is not on the registry yet, in dependency order, and tags each one with a GitHub Release
-named like `@fingerly/core@0.4.0`. A push that changes no version does nothing. Before publishing
+named like `@fingerly/core@1.0.0`. A push that changes no version does nothing. Before publishing
 it installs from the lockfile, builds, lints, runs the tests and `pnpm check:packs`, then packs
 every tarball and inspects it. A manual run can leave packages out with its `exclude` input.
 
