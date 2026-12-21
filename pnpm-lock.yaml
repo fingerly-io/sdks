@@ -36,7 +36,7 @@ importers:
         specifier: workspace:*
         version: link:../../web/types
       react-native:
-        specifier: '>=0.73'
+        specifier: '>=0.74'
         version: 0.87.1(@babel/core@7.29.7)(@types/react@19.2.18)(react@19.2.8)
     devDependencies:
       '@types/node':
