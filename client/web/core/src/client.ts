@@ -362,6 +362,9 @@ export class FingerlyClient {
     this.platform = options.platform ?? 'web'
     this.continuity = continuity === 'none' || this.platform !== 'web' ? undefined : continuity
     if (consent === 'granted') this.startClock()
+    // The answer may be from an earlier visit's banner, or given before the
+    // client was built: what an earlier page kept goes either way.
+    else if (consent === 'denied') this.#forget()
     this.transport =
       options.transport ??
       new HttpTransport({
@@ -391,15 +394,18 @@ export class FingerlyClient {
     return this.consentState
   }
 
+  /** A visitor who said no keeps nothing of ours in the browser. */
+  #forget(): void {
+    if (!this.continuity) return
+    clearSeal()
+    if (this.continuity === 'device') clearMark()
+  }
+
   setConsent(state: ConsentState): void {
     assertConsentState(state)
     if (state === this.consentState) return
     this.consentState = state
-    // A visitor who said no keeps nothing of ours in the browser.
-    if (this.continuity && state === 'denied') {
-      clearSeal()
-      if (this.continuity === 'device') clearMark()
-    }
+    if (state === 'denied') this.#forget()
     if (state === 'granted') this.startClock()
     else {
       this.#clock?.stop()

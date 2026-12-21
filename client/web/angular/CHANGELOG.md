@@ -8,6 +8,8 @@
   `requestId`, `state` and `duplicate`. `isSuspicious` reads `risk.level`.
 - `IdentifyVisitor` and `IdentifyRisk` are exported as types.
 - From 1.0.0 the package follows semantic versioning.
+- A refusal removes the values an earlier visit kept, also before the first
+  identification.
 
 ## 0.8.1
 

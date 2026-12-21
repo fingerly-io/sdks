@@ -168,6 +168,22 @@ describe('provideFingerly', () => {
     platform.mockRestore()
   })
 
+  it('builds the client on a refusal, which is what removes stored values, unless continuity is off', async () => {
+    application({ apiKey: 'fly_pk_development_test' })
+    TestBed.runInInjectionContext(() => injectFingerly()).setConsent('denied')
+    await render()
+    expect(loadMock).toHaveBeenCalledTimes(1)
+    expect(loadMock.mock.calls[0]![0]).toMatchObject({ consent: 'denied' })
+    expect(identifyMock).not.toHaveBeenCalled()
+
+    loadMock.mockClear()
+    TestBed.resetTestingModule()
+    application({ apiKey: 'fly_pk_development_test', consent: 'denied', continuity: 'none' })
+    TestBed.runInInjectionContext(() => injectFingerly())
+    await render()
+    expect(loadMock).not.toHaveBeenCalled()
+  })
+
   it('passes agentDetection through to the client', async () => {
     application({ apiKey: 'fly_pk_development_test', consent: 'granted', agentDetection: 'interaction' })
     const fingerly = TestBed.runInInjectionContext(() => injectFingerly())

@@ -12,6 +12,8 @@
 - `Signal.InstrumentationDetected` and `Signal.Instrumentation` name the
   instrumentation group and its signal.
 - From 1.0.0 the package follows semantic versioning.
+- A client built with consent `denied` removes the values an earlier visit
+  kept, as `setConsent('denied')` does.
 
 ## 0.8.1
 

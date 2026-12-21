@@ -176,6 +176,20 @@ describe('setupFingerly', () => {
     platform.mockRestore()
   })
 
+  it('builds the client on a refusal, which is what removes stored values, unless continuity is off', async () => {
+    const page = render({ options: { apiKey: 'fly_pk_development_test' } })
+    page.state.setConsent('denied')
+    await Promise.resolve()
+    expect(loadMock).toHaveBeenCalledTimes(1)
+    expect(loadMock.mock.calls[0]![0]).toMatchObject({ consent: 'denied' })
+    expect(identifyMock).not.toHaveBeenCalled()
+
+    loadMock.mockClear()
+    render({ options: { apiKey: 'fly_pk_development_test', consent: 'denied', continuity: 'none' } })
+    await Promise.resolve()
+    expect(loadMock).not.toHaveBeenCalled()
+  })
+
   it('builds the client at setup for agentDetection with consent granted, and lazily without it', async () => {
     render({ options: { apiKey: 'fly_pk_development_test', consent: 'granted', agentDetection: 'interaction' } })
     await Promise.resolve()

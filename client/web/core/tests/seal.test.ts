@@ -402,7 +402,8 @@ describe("continuity 'session'", () => {
       await expect(c.identify()).rejects.toBeInstanceOf(ConsentError)
       await expect(c.collect()).rejects.toBeInstanceOf(ConsentError)
       expect(submit).not.toHaveBeenCalled()
-      expect(session.calls).toEqual([])
+      // A refusal removes the seal an earlier page kept, without reading it.
+      expect(session.calls).toEqual(consent === 'denied' ? ['remove:__fingerly_seal__'] : [])
       vi.unstubAllGlobals()
     }
   })

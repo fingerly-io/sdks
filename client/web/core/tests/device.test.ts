@@ -154,6 +154,17 @@ describe('device continuity', () => {
     expect(local.items.size + session.items.size).toBe(0)
   })
 
+  it('removes what an earlier visit kept from a client built with consent denied', () => {
+    local.items.set(MARK_STORAGE_KEY, 'held')
+    session.items.set(SEAL_STORAGE_KEY, 'x')
+    client('device', { consent: 'pending' })
+    expect(local.items.size + session.items.size).toBe(2)
+    client('none', { consent: 'denied' })
+    expect(local.items.size + session.items.size).toBe(2)
+    client('device', { consent: 'denied' })
+    expect(local.items.size + session.items.size).toBe(0)
+  })
+
   it('drops a stored value that is no mark, and a mark that is none', async () => {
     local.items.set(MARK_STORAGE_KEY, '<script>')
     answer = { next_mark: 'no mark!' }

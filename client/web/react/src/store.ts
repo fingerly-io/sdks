@@ -198,8 +198,14 @@ export function createFingerlyStore(options: FingerlyReactOptions): FingerlyStor
   // granted, and device continuity on an iPhone reads from then. Building the
   // client is what starts both, so it is built then rather than at the first
   // identify(), whose report would otherwise cover nothing from before it.
-  const observeFrom = (granted: ConsentState): void => {
-    if (granted !== 'granted' || typeof window === 'undefined') return
+  // A refusal builds it too: the client is what removes the values an earlier
+  // visit kept, and it reads nothing.
+  const observeFrom = (answer: ConsentState): void => {
+    if (answer === 'pending' || typeof window === 'undefined') return
+    if (answer === 'denied') {
+      if (options.continuity !== 'none') void client().catch(() => undefined)
+      return
+    }
     const reads = (options.continuity ?? 'device') === 'device' && navigator.platform === 'iPhone'
     if (options.agentDetection !== 'interaction' && !reads) return
     void client().catch(() => undefined)

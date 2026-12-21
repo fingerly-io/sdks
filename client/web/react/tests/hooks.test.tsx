@@ -321,6 +321,25 @@ describe('FingerlyProvider', () => {
     platform.mockRestore()
   })
 
+  it('builds the client on a refusal, which is what removes stored values, unless continuity is off', async () => {
+    const { latest, element } = probe(() => useFingerly())
+    const { unmount } = render(<FingerlyProvider apiKey="pk_refused">{element}</FingerlyProvider>)
+    await act(async () => latest().setConsent('denied'))
+    expect(loadMock).toHaveBeenCalledTimes(1)
+    expect(loadMock.mock.calls[0]![0]).toMatchObject({ consent: 'denied' })
+    expect(identifyMock).not.toHaveBeenCalled()
+    unmount()
+
+    loadMock.mockClear()
+    render(
+      <FingerlyProvider apiKey="pk_refused_without" consent="denied" continuity="none">
+        {element}
+      </FingerlyProvider>,
+    )
+    await act(async () => {})
+    expect(loadMock).not.toHaveBeenCalled()
+  })
+
   it('keeps building the client lazily when agentDetection is off', async () => {
     const { latest, element } = probe(() => useFingerly())
     render(<FingerlyProvider apiKey="pk_observed">{element}</FingerlyProvider>)
