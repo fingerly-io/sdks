@@ -1,7 +1,7 @@
-# Fingerly first-party proxy for Caddy, version 1.1.0.
+# Fingerly first-party proxy for Caddy, version 1.1.1.
 #
-# Put the `@fingerly` matcher and the `handle` block first in the site block
-# that serves your pages, so SDKs post to your own host.
+# Put the `@fingerly` matcher, the `handle` block and the `handle_errors` block
+# first in the site block that serves your pages, so SDKs post to your own host.
 # `/k7x2qm4a` is the path the Fingerly dashboard issued for this proxy; the
 # block answers exactly that path, nothing under or beside it. The proxy key
 # comes from the FINGERLY_PROXY_KEY environment variable of the Caddy process,
@@ -17,7 +17,8 @@ www.example.com {
 	handle @fingerly {
 		route {
 			# Deferred, so it replaces whatever the API sends and also covers the
-			# responses Caddy writes itself.
+			# refusals written in this block. The errors Caddy raises itself are
+			# answered in handle_errors below.
 			header >Cache-Control no-store
 			# Caddy names itself in a Via header of its own; deletions are deferred too.
 			header -Via
@@ -143,7 +144,7 @@ www.example.com {
 				# (and trusted_proxies_strict) so this is the visitor, not the load
 				# balancer. See the README.
 				header_up X-Fingerly-Client-Ip {client_ip}
-				header_up X-Fingerly-Proxy-Version caddy/1.1.0
+				header_up X-Fingerly-Proxy-Version caddy/1.1.1
 
 				transport http {
 					dial_timeout 5s
@@ -176,6 +177,19 @@ www.example.com {
 					copy_response
 				}
 			}
+		}
+	}
+
+	# Caddy raises an error for a body over the limit (413), an API it cannot
+	# reach (502) and one that does not answer in time (504), and drops the
+	# headers set so far. These get the same Cache-Control as every other answer
+	# on the path. Errors on the rest of your site are not touched. If your site
+	# has its own handle_errors, put the inner handle block first inside it
+	# instead.
+	handle_errors {
+		handle @fingerly {
+			header Cache-Control no-store
+			respond "" {err.status_code}
 		}
 	}
 

@@ -27,8 +27,10 @@ every other path and method is refused.
    If `/etc/nginx` is in a repository, add `fingerly-proxy-key.conf` to its
    `.gitignore`. `fingerly-proxy-key.conf.example` shows the format.
 4. Copy `fingerly.js` to `/etc/nginx/fingerly.js`. It is the response header
-   allowlist, run by the njs module (`ngx_http_js_module`), which ships with
-   the nginx packages and images from nginx.org.
+   allowlist, run by the njs module (`ngx_http_js_module`), version 0.7.7 or
+   newer. The `nginx` Docker image has it, its `-slim` tags do not. With the
+   Linux packages from nginx.org, install `nginx-module-njs`; with Debian's own
+   packages, `libnginx-mod-http-js`.
 5. Load the njs module in the main context of `nginx.conf`, define the native
    SDK platform allowlist in `http` and include the snippet inside the
    `server` block for your site:
@@ -50,9 +52,12 @@ every other path and method is refused.
    }
    ```
 
+   Debian's `libnginx-mod-http-js` package adds the `load_module` line itself,
+   in `/etc/nginx/modules-enabled`. Leave the line out there: a second one
+   fails `nginx -t` with `module "ngx_http_js_module" is already loaded`.
 6. Check and reload: `sudo nginx -t && sudo systemctl reload nginx`. Without
-   the njs module `nginx -t` fails on `js_import`, so nothing is served
-   without the response allowlist.
+   the njs module `nginx -t` fails, so the proxy is never served without the
+   response allowlist.
 7. Point the browser SDK at the path:
 
    ```ts

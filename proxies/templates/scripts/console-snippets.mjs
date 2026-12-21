@@ -33,13 +33,14 @@ const envFilePrompt = (file) => [
   '',
 ].join('\n')
 
-/** The Caddyfile's matcher and handle block, without the example site around them. */
+/** The Caddyfile's matcher, handle block and handle_errors block, without the example site around them. */
 function caddyHandleBlock() {
   const lines = read('caddy/Caddyfile').split('\n')
   const start = lines.indexOf('www.example.com {') + 1
-  const end = lines.findIndex((line, index) => index > start && line === '\t}')
-  if (start < 1 || end < 0 || !lines.slice(start, end).some((line) => line.startsWith('\thandle @fingerly {'))) {
-    throw new Error('caddy/Caddyfile: handle block not found')
+  const errors = lines.indexOf('\thandle_errors {')
+  const end = lines.findIndex((line, index) => index > errors && line === '\t}')
+  if (start < 1 || errors < start || end < 0 || !lines.slice(start, errors).some((line) => line.startsWith('\thandle @fingerly {'))) {
+    throw new Error('caddy/Caddyfile: handle and handle_errors blocks not found')
   }
   return `${lines.slice(start, end + 1).map((line) => line.replace(/^\t/, '')).join('\n')}\n`
 }
@@ -55,7 +56,7 @@ const browserStep = {
   title: 'Point the browser SDK at the path',
   text: 'Pass the path as the endpoint. The SDK posts to it exactly as given.',
   label: 'JavaScript',
-  code: `await load({\n  apiKey: 'fly_pk_production_…',\n  endpoints: '/k7x2qm4a',\n  consent: 'granted', // only once the visitor has agreed, or you know none is needed (docs/privacy.md §4)\n})\n`,
+  code: `import { ConsentState, load } from '@fingerly/web-js'\n\nconst fingerly = await load({\n  apiKey: 'fly_pk_production_…',\n  endpoints: '/k7x2qm4a',\n  consent: ConsentState.Granted, // only once the visitor has agreed, or you know none is needed\n})\n`,
 }
 
 export function build() {
@@ -70,7 +71,7 @@ export function build() {
         },
         {
           title: 'Add the response filter',
-          text: 'Save this as /etc/nginx/fingerly.js. The location runs it with the njs module, so only the relayed response headers reach the page.',
+          text: 'Save this as /etc/nginx/fingerly.js. The location runs it with the njs module, version 0.7.7 or newer, so only the relayed response headers reach the page. The nginx Docker image has the module, its -slim tags do not. With the Linux packages from nginx.org, install nginx-module-njs; with Debian\'s own packages, libnginx-mod-http-js.',
           label: '/etc/nginx/fingerly.js',
           code: read('nginx/fingerly.js'),
         },
@@ -87,7 +88,7 @@ export function build() {
         },
         {
           title: 'Include it in your site',
-          text: 'Load the njs module in the main context, define the native SDK platform allowlist in http and include the snippet inside the server block that serves your pages.',
+          text: 'Load the njs module in the main context, define the native SDK platform allowlist in http and include the snippet inside the server block that serves your pages. Debian\'s own package adds the load_module line itself: leave it out there, because a second one fails nginx -t.',
           label: 'nginx.conf',
           code: [
             '# Main context, beside the other load_module lines.',
@@ -119,8 +120,8 @@ export function build() {
     caddy: {
       steps: [
         {
-          title: 'Add the handle block',
-          text: 'First in the site block that serves your pages.',
+          title: 'Add the two blocks',
+          text: 'First in the site block that serves your pages. If your site has its own handle_errors, put the inner handle block first inside it instead of adding a second one.',
           label: 'Caddyfile',
           code: caddyHandleBlock(),
         },
@@ -189,7 +190,7 @@ export function build() {
         },
         {
           title: 'Add the proxy key',
-          text: 'In the Netlify UI, as an environment variable with the Functions scope. Use the UI rather than netlify env:set, which takes the value on the command line and so leaves the key in your shell history.',
+          text: 'In the Netlify UI, as an environment variable with the Functions scope. Use the UI rather than netlify env:set, which takes the value on the command line and so leaves the key in your shell history. On a plan without scopes there is none to choose: the variable applies everywhere, edge functions included.',
           label: 'Project configuration > Environment variables',
           code: `Key:    FINGERLY_PROXY_KEY\nValue:  ${KEY}\nScopes: Functions\n`,
         },
@@ -289,7 +290,7 @@ export function build() {
         },
         {
           title: 'Run it',
-          text: 'remote trusts the connection address; behind a proxy use header:<name> for a header that proxy overwrites, or xff:<n> for the n-th X-Forwarded-For entry from the right.',
+          text: 'remote is right only when visitors connect to the container directly. With a proxy or load balancer in front, as in the next step, use header:<name> for a header it overwrites, or xff:<n> for the n-th X-Forwarded-For entry from the right. Otherwise every visitor is recorded with that proxy\'s address.',
           label: 'Terminal',
           code: [
             'docker run -d --name site-relay --restart unless-stopped -p 8080:8080 \\',
@@ -359,10 +360,19 @@ export function build() {
         },
         {
           title: 'Store the proxy key',
-          text: 'In Secret Manager, readable by the service\'s runtime service account.',
+          text: `In Secret Manager. ${PROMPT}`,
           label: 'Terminal',
           code: [
-            `printf '%s' '${KEY}' | gcloud secrets create first-party-relay-key --data-file=-`,
+            "printf 'Proxy key: ' && read -rs proxy_key && echo &&",
+            `  printf '%s' "$proxy_key" | gcloud secrets create first-party-relay-key --data-file=-; unset proxy_key`,
+            '',
+          ].join('\n'),
+        },
+        {
+          title: 'Let the service read the key',
+          text: 'Give the service\'s runtime service account access to the secret.',
+          label: 'Terminal',
+          code: [
             'gcloud secrets add-iam-policy-binding first-party-relay-key \\',
             '  --member=serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com \\',
             '  --role=roles/secretmanager.secretAccessor',

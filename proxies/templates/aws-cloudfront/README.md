@@ -96,11 +96,16 @@ the viewer's headers (`Content-Type`, `X-Api-Key`, `Idempotency-Key`,
 each); the function deletes
 every other viewer header, so cookies, `Authorization`, `Referer`, forwarding
 headers, application headers and any visitor-sent `x-fingerly-*` header never
-reach the API. Validated lowercase `x-fingerly-sdk-platform` is restored when
+reach the API. The exceptions are the headers AWS makes
+[read-only](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/edge-function-restrictions-all.html#function-restrictions-read-only-headers)
+in a viewer request: `Content-Length`, `Transfer-Encoding`, `Via` and
+`CDN-Loop`. CloudFront answers `502` when a function changes one, so the
+function leaves them as they are, and the API does not read the last two.
+Validated lowercase `x-fingerly-sdk-platform` is restored when
 matched and `Origin` is absent (one channel header goes upstream, never both),
 plus the `x-fingerly-*` headers the function sets (the client
 address, `x-fingerly-origin` only when `Origin` is present, `x-fingerly-host`,
-the user agent and `x-fingerly-proxy-version: aws-cloudfront/1.1.0`, which the
+the user agent and `x-fingerly-proxy-version: aws-cloudfront/1.1.1`, which the
 dashboard shows per proxy) and the proxy key from the origin's custom header.
 CloudFront itself adds its own `X-Forwarded-For`, `Via` and `X-Amz-Cf-Id` to
 every origin request; the API does not read them. Requests missing both
@@ -123,13 +128,16 @@ function. Without the origin header the API refuses every call with
 `401 proxy_key_missing`, because the function still sends the visitor headers
 and only a proxy key may. Add it before routing traffic.
 
-Back to the page: the viewer response event keeps only `content-type`,
+Back to the page, for an answer under `400`: the viewer response event keeps only `content-type`,
 `x-request-id`, `ratelimit-limit`, `ratelimit-remaining` and `retry-after`
-(and the framing headers CloudFront manages), drops every cookie and sets
-`cache-control: no-store`. An API redirect (`3xx`), or any status outside
-`200` to `599`, becomes `502` with none of the origin's headers, so its
+(and `date` and the framing headers, which AWS makes read-only), drops every
+cookie and sets `cache-control: no-store`. An API redirect (`3xx`) becomes
+`502` with none of the origin's headers but the read-only ones, so its
 `Location` never reaches the page. A viewer response function cannot replace
 the body, so whatever body the origin sent with such an answer still passes.
+CloudFront does not run a viewer response function when the origin answers
+`400` or higher. An error from the API, such as `401` or `429`, therefore
+reaches the page with the headers the API sent, not only the ones above.
 CloudFront adds its own `Via` and `X-Cache` style
 headers after the function runs; none of them names Fingerly. The API itself
 sends nothing naming Fingerly to proxied callers, and the server tests that, so

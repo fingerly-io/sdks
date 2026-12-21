@@ -9,10 +9,10 @@ forwards single-pass browser and native SDK submissions as raw bytes to
 | Template | Kind | Files |
 | --- | --- | --- |
 | [nginx](nginx/README.md) | `nginx/1.1.0` | `fingerly.conf`, `fingerly-proxy-key.conf.example` |
-| [Caddy](caddy/README.md) | `caddy/1.1.0` | `Caddyfile` |
+| [Caddy](caddy/README.md) | `caddy/1.1.1` | `Caddyfile` |
 | [Vercel](vercel/README.md) | `vercel/1.1.0` | `middleware.ts` |
 | [Netlify](netlify/README.md) | `netlify/1.1.0` | `edge-functions/relay.ts`, `netlify.toml` |
-| [AWS CloudFront](aws-cloudfront/README.md) | `aws-cloudfront/1.1.0` | `function.js`, `cloudformation.yaml` |
+| [AWS CloudFront](aws-cloudfront/README.md) | `aws-cloudfront/1.1.1` | `function.js`, `cloudformation.yaml` |
 | [Google Cloud Run](gcp-cloud-run/README.md) | `gcp-cloud-run/1.1.0` | `server.mjs`, `package.json` |
 | [Container](container/README.md) | `container/1.1.0` | `server.mjs`, `Dockerfile` |
 | [Traefik](traefik/README.md) | `container/1.1.0` (it runs the container) | `docker-compose.yml`, `dynamic.yml`, `kubernetes.yaml` |
@@ -80,15 +80,17 @@ to the container.
 - Relays only `content-type`, `x-request-id`, `ratelimit-limit`,
   `ratelimit-remaining` and `retry-after`, plus `cache-control: no-store`,
   whatever the API sends: every template drops all other upstream headers
-  (nginx through the njs filter in `fingerly.js`).
+  (nginx through the njs filter in `fingerly.js`). CloudFront does not run a
+  viewer response function when the origin answers `400` or higher, so there an
+  API error reaches the page with the headers the API sent.
 - Answers an API redirect (`3xx`), or any status outside `200` to `599`, with
   `502` ("Bad gateway") marked `no-store`, relaying none of its headers and
   never its `Location`. The CloudFront viewer response function turns the
-  status into `502` and drops every header, but it cannot replace a body, so
-  whatever body the origin sent with such an answer still reaches the page.
+  status into `502` and drops every header a function may change, but it cannot
+  replace a body, so whatever body the origin sent with such an answer still
+  reaches the page.
 - Keeps the proxy key out of shipped files: an environment variable, a secret
-  store, a root-only include file or a `NoEcho` parameter. The nginx, Caddy,
-  Vercel, Netlify, CloudFront, container and Traefik steps never put it on a
+  store, a root-only include file or a `NoEcho` parameter. No step puts it on a
   command line, where it would land in the shell history: they prompt for it,
   read it from a file only its owner can read, or use the platform's UI.
 

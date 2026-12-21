@@ -20,8 +20,8 @@ other path and method is refused.
    vercel env add FINGERLY_PROXY_KEY production --sensitive
    ```
 
-   Or use **Settings > Environment Variables** in the project, with
-   **Sensitive** on.
+   Or use **Settings > Environment Variables** in the project, with **Secret**
+   as the type.
 4. Deploy.
 5. Point the browser SDK at the path:
 

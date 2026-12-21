@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.1
+
+Caddy and CloudFront report `caddy/1.1.1` and `aws-cloudfront/1.1.1`. The other
+templates are unchanged and still report 1.1.0.
+
+- CloudFront: the function leaves the headers AWS makes read-only
+  (`Content-Length`, `Transfer-Encoding`, `Via` and `CDN-Loop` on the way in,
+  `Via`, `Warning` and the framing headers on the way back) exactly as they
+  are, also on an answer it turns into `502`. AWS answers `502` when a function
+  changes one.
+- Caddy: a `handle_errors` block marks Caddy's own `413`, `502` and `504` on
+  the proxy's path with `Cache-Control: no-store`. The errors of the rest of
+  the site are untouched.
+- Cloud Run: the README and the dashboard store the proxy key from a prompt, so
+  it never sits on a command line. The test that holds the other templates to
+  this now covers Cloud Run too.
+- nginx: the README says where the njs module comes from, and to leave out the
+  `load_module` line with Debian's own package.
+- The dashboard's browser step uses `ConsentState.Granted`.
+
 ## 1.1.0
 
 - Every template forwards the headers `Signature`, `Signature-Input` and

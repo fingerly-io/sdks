@@ -59,11 +59,15 @@ class StubApi {
   seen: Seen[] = []
   /** The status to answer with; anything but 200 also carries a Location to steal. */
   status = 200
+  /** How to fail instead of answering: hang up at once, or say nothing until the caller gives up. */
+  trouble: 'none' | 'hangs up' | 'says nothing' = 'none'
   private server: Server = createServer((req, res) => {
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
     req.on('end', () => {
       this.seen.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body: Buffer.concat(chunks).toString() })
+      if (this.trouble === 'hangs up') return void req.socket.destroy()
+      if (this.trouble === 'says nothing') return
       res.writeHead(this.status, {
         ...(this.status === 200 ? {} : { location: 'https://elsewhere.example/steal' }),
         'content-type': 'application/json',
@@ -92,6 +96,7 @@ class StubApi {
   }
 
   async stop(): Promise<void> {
+    this.server.closeAllConnections()
     await new Promise<void>((resolve) => this.server.close(() => resolve()))
   }
 }
@@ -353,7 +358,7 @@ const templates: Template[] = [
   },
   {
     kind: 'caddy',
-    version: 'caddy/1.1.0',
+    version: 'caddy/1.1.1',
     keyless: true,
     deploy(stubPort, dir, key) {
       const shipped = readFileSync(join(ROOT, 'caddy/Caddyfile'), 'utf8')
@@ -362,7 +367,8 @@ const templates: Template[] = [
       writeFileSync(file, shipped
         .replace(SHIPPED_UPSTREAM_CADDY, `reverse_proxy http://host.docker.internal:${stubPort} {`)
         .replace('www.example.com {', ':8080 {')
-        .replace('# ... the rest of your site ...', 'respond "site" 200'))
+        // A site route whose upstream is a closed port: an error of the site's own.
+        .replace('# ... the rest of your site ...', 'handle /broken {\n\t\treverse_proxy http://127.0.0.1:9\n\t}\n\trespond "site" 200'))
       return new Stack([{
         // The key file the README writes, as the process environment.
         args: [...keyEnvFile(dir, key), '-v', `${file}:/etc/caddy/Caddyfile:ro`, 'caddy:alpine'],
@@ -759,6 +765,7 @@ describe.skipIf(!docker).each(templates)('$kind template', (template) => {
       method: 'POST', headers: visitorHeaders, body: 'x'.repeat(1_048_577),
     })
     expect(response.status).toBe(413)
+    expect(response.headers.get('cache-control')).toBe('no-store')
     expect(stub.seen).toHaveLength(0)
     const atCap = await fetch(`${proxy!.base}/k7x2qm4a`, { method: 'POST', headers: visitorHeaders, body: 'x'.repeat(1_048_576) })
     expect(atCap.status).toBe(200)
@@ -786,6 +793,28 @@ describe.skipIf(!docker).each(templates)('$kind template', (template) => {
       stub.status = 200
     }
   })
+
+  it('answers 502 when the API hangs up and 504 when it does not answer in time, both no-store', async () => {
+    try {
+      for (const [trouble, status] of [['hangs up', 502], ['says nothing', 504]] as const) {
+        stub.trouble = trouble
+        const response = await fetch(`${proxy!.base}/k7x2qm4a`, { method: 'POST', headers: visitorHeaders, body: '{}' })
+        expect(response.status, `${trouble}: ${proxy!.logs()}`).toBe(status)
+        expect(response.headers.get('cache-control'), trouble).toBe('no-store')
+        expect(response.headers.get('x-request-id'), trouble).toBeNull()
+      }
+    } finally {
+      stub.trouble = 'none'
+    }
+  }, 30_000)
+
+  if (template.kind === 'caddy') {
+    it('leaves the errors of the rest of the site as they are', async () => {
+      const response = await fetch(`${proxy!.base}/broken`, { method: 'POST', body: '{}' })
+      expect(response.status).toBe(502)
+      expect(response.headers.get('cache-control')).toBeNull()
+    })
+  }
 
   if (template.keyless) {
     it('answers 503 rather than forwarding when the proxy key is missing', async () => {

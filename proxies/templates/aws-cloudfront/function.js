@@ -1,4 +1,4 @@
-// Fingerly first-party proxy as a CloudFront Function, version 1.1.0.
+// Fingerly first-party proxy as a CloudFront Function, version 1.1.1.
 // Runtime: cloudfront-js-2.0. Associate it with BOTH the viewer request and the
 // viewer response event of the cache behavior for the path the Fingerly
 // dashboard issued (`/k7x2qm4a` below; the path pattern and PATH must both hold
@@ -8,7 +8,7 @@
 
 // The path the dashboard issued. Keep it equal to the cache behavior's path pattern.
 var PATH = '/k7x2qm4a';
-var VERSION = '1.1.0';
+var VERSION = '1.1.1';
 // Where the origin (api.fingerly.io) receives single-pass browser and native SDK submissions.
 var UPSTREAM_URI = '/api/v1/ingest';
 
@@ -25,7 +25,8 @@ var PUBLIC_KEY = ENVIRONMENT ? new RegExp('^fly_pk_' + ENVIRONMENT[1] + '_[A-Za-
 // The viewer request headers forwarded upstream, and nothing else: the
 // contract's client allowlist (proxy.md section 3.2). `Origin` goes on only
 // as `x-fingerly-origin`. Everything not named here (cookies, `Authorization`,
-// `Referer`, forwarding headers, application headers) is deleted.
+// `Referer`, forwarding headers, application headers) is deleted, except the
+// headers a function may not change (below).
 var FORWARDED_HEADERS = {
   'content-type': true,
   'x-api-key': true,
@@ -39,10 +40,30 @@ var FORWARDED_HEADERS = {
   'sec-ch-ua-platform': true,
   'signature': true,
   'signature-input': true,
-  'signature-agent': true,
-  // Read only by CloudFront; the origin request policy never sends it on.
-  'host': true
+  'signature-agent': true
 };
+
+// The headers AWS does not let a function change, from its page "Restrictions
+// on all edge functions". A function that changes one fails CloudFront's
+// validation, and the visitor gets a 502, so this one never adds, changes or
+// deletes them. The origin request policy keeps `host` from the origin.
+var READ_ONLY_IN_REQUEST = {
+  'cdn-loop': true,
+  'content-length': true,
+  'host': true,
+  'transfer-encoding': true,
+  'via': true
+};
+// `via` and `warning`, and the three that AWS lists for Lambda@Edge.
+var READ_ONLY_IN_RESPONSE = {
+  'content-encoding': true,
+  'content-length': true,
+  'transfer-encoding': true,
+  'via': true,
+  'warning': true
+};
+// Not shown to functions, in either event.
+var DISALLOWED = /^(connection|expect|keep-alive|proxy-(authenticate|authorization|connection)|trailer|upgrade|x-accel-(buffering|charset|limit-rate|redirect)|x-amz-cf-.*|x-amzn-(auth|cf-billing|cf-id|cf-xff|errortype|fle-profile|header-count|header-order|lambda-integration-tag|requestid)|x-cache|x-edge-.*|x-forwarded-proto|x-real-ip|cloudfront-viewer-cert-pem|client-cert(-chain)?)$/;
 
 // Signature headers, kept only when at most 4096 bytes. The API ignores a
 // longer one, so it is dropped here rather than refused.
@@ -60,17 +81,9 @@ var RELAYED_HEADERS = {
   'x-request-id': true,
   'ratelimit-limit': true,
   'ratelimit-remaining': true,
-  'retry-after': true
-};
-// Framing headers CloudFront manages, left alone; `via` and `warning` are
-// read-only in viewer response events.
-var TRANSPORT_HEADERS = {
-  'content-length': true,
-  'content-encoding': true,
-  'transfer-encoding': true,
-  'date': true,
-  'via': true,
-  'warning': true
+  'retry-after': true,
+  // CloudFront's own date.
+  'date': true
 };
 
 // One IPv4 or IPv6 literal and nothing else.
@@ -102,12 +115,13 @@ function jsonError(statusCode, statusDescription, code, message) {
 function relayResponse(response) {
   var headers = response.headers;
   // A redirect, or any status outside 200 to 599, is answered 502 with none
-  // of the origin's headers. A viewer response function cannot replace the
-  // body, so whatever body the origin sent with it still passes.
+  // of the origin's headers but the read-only ones. A viewer response function
+  // cannot replace the body, so whatever body the origin sent still passes.
   var status = response.statusCode;
   var relayable = status >= 200 && status <= 599 && (status < 300 || status > 399);
   for (var name in headers) {
-    if (!relayable || (!RELAYED_HEADERS[name] && !TRANSPORT_HEADERS[name])) delete headers[name];
+    if (READ_ONLY_IN_RESPONSE[name] || DISALLOWED.test(name)) continue;
+    if (!relayable || !RELAYED_HEADERS[name]) delete headers[name];
   }
   for (var cookie in response.cookies) delete response.cookies[cookie];
   headers['cache-control'] = { value: 'no-store' };
@@ -138,6 +152,7 @@ async function handler(event) {
   // 2. Keep only the allowlisted viewer headers: every x-fingerly-* header,
   // authorization, cookies and anything else the viewer sent is dropped.
   for (var name in headers) {
+    if (READ_ONLY_IN_REQUEST[name] || DISALLOWED.test(name)) continue;
     if (!FORWARDED_HEADERS[name]) delete headers[name];
   }
   for (var cookie in request.cookies) delete request.cookies[cookie];

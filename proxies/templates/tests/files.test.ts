@@ -1,6 +1,6 @@
 /**
  * Checks on the shipped files themselves: the console snippets match them, the
- * wording rules hold, and every template reports the same version.
+ * wording rules hold, and every template reports its own version.
  */
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -42,6 +42,7 @@ const KEY_STEPS: Record<string, string[]> = {
   container: ['Store the proxy key', 'Run it'],
   'aws-cloudfront': ['Or, with CloudFormation, store the key', 'Deploy the stack and remove the file'],
   traefik: ['Store the proxy key', 'Start it'],
+  'gcp-cloud-run': ['Store the proxy key', 'Let the service read the key', 'Deploy'],
 }
 
 /** A dashboard step's code. */
@@ -77,20 +78,14 @@ const PROMPTED: Array<{ name: string; code: () => string; file: string; holds: (
 const SHELLS = ['bash', 'zsh'].filter((shell) => spawnSync(shell, ['-c', 'true']).status === 0)
 
 /**
- * The templates whose READMEs and dashboard steps must never carry the key on
- * a command line. The Cloud Run template is out of scope for now and keeps its
- * current steps, so it is left out until it is revisited.
- */
-const KEY_OFF_COMMAND_LINE = TEMPLATES.filter((name) => name !== 'gcp-cloud-run')
-
-/**
  * A command that carries the key itself: any proxy key or placeholder for one,
  * a variable assigned a value, or a flag that takes the value as an argument.
- * `printf 'FINGERLY_PROXY_KEY=%s'` writing the prompted value is allowed.
+ * `printf 'FINGERLY_PROXY_KEY=%s'` writing the prompted value is allowed, and so
+ * is gcloud's `--set-secrets`, which names a secret and never holds its value.
  */
 const KEY_ON_COMMAND = [
   /fly_px_/,
-  /FINGERLY_PROXY_KEY=(?!%s)\S/,
+  /(?<!--set-secrets=)FINGERLY_PROXY_KEY=(?!%s)\S/,
   /--from-literal/,
   /env:set\s+FINGERLY_PROXY_KEY\s+\S/,
   /--parameter-overrides\b.*ProxyKey/,
@@ -177,7 +172,21 @@ describe('shipped files', () => {
     }
   })
 
-  it.each(KEY_OFF_COMMAND_LINE)('the %s README and dashboard steps never put the proxy key on a command line', (kind) => {
+  it('the Cloud Run prompt pipes the key to gcloud, with nothing after it in the block', () => {
+    const code = snippet('gcp-cloud-run', 'Store the proxy key')
+    const key = 'fly_px_production_k3yFromThePrompt'
+    for (const shell of SHELLS) {
+      // A stand-in for gcloud that prints its arguments and what it read.
+      const run = spawnSync(shell, ['-c', `gcloud() { echo "args: $*"; echo "read: $(cat)"; }\n${code}`], { input: `${key}\n`, encoding: 'utf8' })
+      expect(run.status, `${shell}: ${run.stderr}`).toBe(0)
+      expect(run.stdout, shell).toContain('args: secrets create first-party-relay-key --data-file=-\n')
+      expect(run.stdout, shell).toContain(`read: ${key}\n`)
+    }
+    // A line pasted after the prompt would be read as the key.
+    expect(code.trimEnd()).toMatch(/unset proxy_key$/)
+  })
+
+  it.each(TEMPLATES)('the %s README and dashboard steps never put the proxy key on a command line', (kind) => {
     const snippets = JSON.parse(readFileSync(OUTPUT, 'utf8')) as Snippets
     const commands = [
       ...readmeCommands(readFileSync(join(ROOT, kind, 'README.md'), 'utf8')),
@@ -243,12 +252,19 @@ describe('shipped files', () => {
     }
   })
 
-  it('all report version 1.1.0 under their own kind', () => {
+  it('all report their version under their own kind', () => {
     const version = (path: string) => readFileSync(join(ROOT, path), 'utf8')
     expect(version('nginx/fingerly.conf')).toContain('"nginx/1.1.0"')
-    expect(version('caddy/Caddyfile')).toContain('caddy/1.1.0')
-    for (const path of ['vercel/middleware.ts', 'netlify/edge-functions/relay.ts', 'container/server.mjs', 'gcp-cloud-run/server.mjs', 'aws-cloudfront/function.js']) {
+    expect(version('caddy/Caddyfile')).toContain('caddy/1.1.1')
+    for (const path of ['vercel/middleware.ts', 'netlify/edge-functions/relay.ts', 'container/server.mjs', 'gcp-cloud-run/server.mjs']) {
       expect(version(path), path).toMatch(/VERSION = '1\.1\.0'/)
+    }
+    expect(version('aws-cloudfront/function.js')).toMatch(/VERSION = '1\.1\.1'/)
+    // The package carries the newest template's version, and the READMEs name each one.
+    expect(JSON.parse(version('package.json')).version).toBe('1.1.1')
+    for (const reported of ['nginx/1.1.0', 'caddy/1.1.1', 'vercel/1.1.0', 'netlify/1.1.0', 'aws-cloudfront/1.1.1', 'gcp-cloud-run/1.1.0', 'container/1.1.0']) {
+      expect(version('README.md')).toContain(`\`${reported}\``)
+      expect(version(`${reported.split('/')[0]}/README.md`)).toContain(reported)
     }
     expect(JSON.parse(version('gcp-cloud-run/package.json')).version).toBe('1.1.0')
   })

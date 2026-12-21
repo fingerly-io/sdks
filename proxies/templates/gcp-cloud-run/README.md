@@ -11,11 +11,18 @@ and every other path and method is refused.
 
 1. In the dashboard, open **Integration > Proxy keys**, create a proxy and copy
    the key it shows once. Note the path it issued, such as `/k7x2qm4a`.
-2. Store the key in Secret Manager and let the service's runtime service
-   account read it:
+2. Store the key in Secret Manager. The prompt does not echo: paste the key
+   and press Enter. The key never appears on a command line, so it stays out of
+   your shell history and the process list:
 
    ```sh
-   printf '%s' 'fly_px_production_...' | gcloud secrets create first-party-relay-key --data-file=-
+   printf 'Proxy key: ' && read -rs proxy_key && echo &&
+     printf '%s' "$proxy_key" | gcloud secrets create first-party-relay-key --data-file=-; unset proxy_key
+   ```
+
+   Then let the service's runtime service account read it:
+
+   ```sh
    gcloud secrets add-iam-policy-binding first-party-relay-key \
      --member=serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com \
      --role=roles/secretmanager.secretAccessor

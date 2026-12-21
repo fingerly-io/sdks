@@ -476,7 +476,7 @@ describe.each(targets)('$kind template', (target) => {
     expect(sent.get('x-fingerly-proxy-key')).toBe(KEY)
     expect(sent.get('x-fingerly-client-ip')).toBe(TRUSTED_IP)
     expect(sent.get('x-fingerly-origin')).toBe('https://shop.example')
-    expect(sent.get('x-fingerly-proxy-version')).toBe(`${target.kind}/1.1.0`)
+    expect(sent.get('x-fingerly-proxy-version')).toBe(`${target.kind}/${target.kind === 'aws-cloudfront' ? '1.1.1' : '1.1.0'}`)
     expect(sent.get('x-fingerly-sdk-platform')).toBeNull()
     expect(sent.get('x-fingerly-edge-tls-version')).toBeNull()
     expect(sent.get('x-fingerly-other')).toBeNull()
@@ -858,6 +858,79 @@ describe('platform specifics', () => {
     expect(JSON.parse(String(result.body))).toEqual({
       error: { code: 'missing_origin', message: 'Origin or X-Fingerly-SDK-Platform header is required' },
     })
+  })
+
+  /**
+   * CloudFront's validation of what a function returns, from the AWS page
+   * "Restrictions on all edge functions": a function cannot add, modify or
+   * delete these headers, and CloudFront answers 502 when one does. The
+   * handler gets the map behind a proxy that records any such change.
+   */
+  const AWS_READ_ONLY = {
+    request: ['cdn-loop', 'content-length', 'host', 'transfer-encoding', 'via'],
+    // The last three are listed for Lambda@Edge.
+    response: ['warning', 'via', 'content-length', 'content-encoding', 'transfer-encoding'],
+  }
+  /** Not exposed to functions, so CloudFront never passes them; the handler leaves them alone even if it did. */
+  const AWS_DISALLOWED = [
+    'connection', 'expect', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection', 'trailer', 'upgrade',
+    'x-accel-buffering', 'x-accel-charset', 'x-accel-limit-rate', 'x-accel-redirect', 'x-amz-cf-id', 'x-amz-cf-pop',
+    'x-amzn-auth', 'x-amzn-cf-billing', 'x-amzn-cf-id', 'x-amzn-cf-xff', 'x-amzn-errortype', 'x-amzn-fle-profile',
+    'x-amzn-header-count', 'x-amzn-header-order', 'x-amzn-lambda-integration-tag', 'x-amzn-requestid', 'x-cache',
+    'x-edge-location', 'x-forwarded-proto', 'x-real-ip', 'cloudfront-viewer-cert-pem', 'client-cert', 'client-cert-chain',
+  ]
+  function watched(names: string[], others: CfMap): { headers: CfMap; changed: string[] } {
+    const changed: string[] = []
+    const locked = new Set([...names, ...AWS_DISALLOWED])
+    const map: CfMap = { ...others }
+    for (const name of locked) map[name] = Object.freeze({ value: `sent-${name}` })
+    const note = (name: string | symbol) => { if (locked.has(String(name))) changed.push(String(name)) }
+    const headers = new Proxy(map, {
+      set(target, name, value) { note(name); target[String(name)] = value; return true },
+      defineProperty(target, name, descriptor) { note(name); return Reflect.defineProperty(target, name, descriptor) },
+      deleteProperty(target, name) { note(name); return Reflect.deleteProperty(target, name) },
+    })
+    return { headers, changed }
+  }
+
+  it.each(['origin', 'platform'])('aws-cloudfront: the viewer request changes no header AWS makes read-only or disallows (%s channel)', async (channel) => {
+    const { headers, changed } = watched(AWS_READ_ONLY.request, {
+      ...toCfHeaders(new Headers({ ...visitor, ...unlisted })),
+      ...(channel === 'platform' ? { 'x-fingerly-sdk-platform': { value: 'ios' } } : {}),
+    })
+    if (channel === 'platform') delete headers.origin
+    const result = await cloudFrontHandler({
+      version: '1.0', context: { eventType: 'viewer-request' }, viewer: { ip: TRUSTED_IP },
+      request: { method: 'POST', uri: '/k7x2qm4a', querystring: {}, headers, cookies: { session: { value: '1' } } },
+    }) as { statusCode?: number; uri: string; headers: CfMap; cookies: CfMap }
+    expect(result.statusCode).toBeUndefined()
+    expect(result.uri).toBe('/api/v1/ingest')
+    expect(changed).toEqual([])
+    for (const name of [...AWS_READ_ONLY.request, ...AWS_DISALLOWED]) expect(result.headers[name]?.value, name).toBe(`sent-${name}`)
+    // Everything else outside the contract is still gone.
+    const outside = Object.keys(result.headers).filter((name) => !CONTRACT_REQUEST.test(name) && !AWS_READ_ONLY.request.includes(name) && !AWS_DISALLOWED.includes(name))
+    expect(outside).toEqual([])
+    expect(result.headers['x-fingerly-other']).toBeUndefined()
+    expect(result.cookies).toEqual({})
+  })
+
+  it.each([200, 204, 302, 304])('aws-cloudfront: the viewer response changes no header AWS makes read-only or disallows (origin status %i)', async (status) => {
+    const { headers, changed } = watched(AWS_READ_ONLY.response, {
+      'content-type': { value: 'application/json' }, 'x-request-id': { value: 'req_1' }, date: { value: 'Mon, 21 Dec 2026 00:00:00 GMT' },
+      location: { value: 'https://elsewhere.example/steal' }, server: { value: 'fingerly-api' }, 'cache-control': { value: 'max-age=60' },
+      'fingerly-balance-micros': { value: '100' }, 'x-new-internal': { value: '1' },
+    })
+    const result = await cloudFrontHandler({
+      version: '1.0', context: { eventType: 'viewer-response' }, viewer: { ip: TRUSTED_IP }, request: {},
+      response: { statusCode: status, statusDescription: 'x', headers, cookies: { session: { value: 'abc' } } },
+    }) as { statusCode: number; headers: CfMap; cookies: CfMap }
+    expect(changed).toEqual([])
+    const refused = status >= 300
+    expect(result.statusCode).toBe(refused ? 502 : status)
+    const kept = Object.keys(result.headers).filter((name) => !AWS_READ_ONLY.response.includes(name) && !AWS_DISALLOWED.includes(name))
+    expect(kept.sort()).toEqual(refused ? ['cache-control'] : ['cache-control', 'content-type', 'date', 'x-request-id'])
+    expect(result.headers['cache-control']).toEqual({ value: 'no-store' })
+    expect(result.cookies).toEqual({})
   })
 
   it('container and gcp-cloud-run ship the same server, differing only in PRESET', () => {

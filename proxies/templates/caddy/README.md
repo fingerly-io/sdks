@@ -1,6 +1,6 @@
 # Fingerly first-party proxy for Caddy
 
-A `handle` block for the Caddy site that already serves your pages. It answers
+A `handle` block and a `handle_errors` block for the Caddy site that already serves your pages. It answers
 one path the Fingerly dashboard issued, on your own host, and forwards
 single-pass browser and native SDK submissions as raw bytes to the Fingerly
 API. It is not an open proxy: the upstream is fixed in the configuration, and
@@ -10,9 +10,11 @@ every other path and method is refused.
 
 1. In the dashboard, open **Integration > Proxy keys**, create a proxy and copy
    the key it shows once. Note the path it issued, such as `/k7x2qm4a`.
-2. Copy the `@fingerly` matcher and the `handle @fingerly { ... }` block from
-   `Caddyfile` into your site block, first among its handlers, and replace
-   `/k7x2qm4a` with your path in the matcher.
+2. Copy the `@fingerly` matcher, the `handle @fingerly { ... }` block and the
+   `handle_errors { ... }` block from `Caddyfile` into your site block, first
+   among its handlers, and replace `/k7x2qm4a` with your path in the matcher.
+   If your site has its own `handle_errors`, put the inner `handle @fingerly`
+   block first inside it instead of adding a second one.
 3. Put the key in its own file, readable only by root, as the
    `FINGERLY_PROXY_KEY` environment variable of the Caddy process, never in
    the Caddyfile. The prompt does not echo: paste the key and press Enter.
@@ -100,14 +102,19 @@ Every other incoming header is removed first, so cookies, `Authorization`,
 (one channel header goes upstream, never both), plus the `x-fingerly-*`
 headers the proxy sets itself (the proxy key, the client address,
 `X-Fingerly-Origin` only when `Origin` was sent, `X-Fingerly-Host`, the user
-agent and `x-fingerly-proxy-version: caddy/1.1.0`, which the dashboard shows
+agent and `x-fingerly-proxy-version: caddy/1.1.1`, which the dashboard shows
 per proxy). Requests missing both `Origin` and a valid
 `X-Fingerly-SDK-Platform` answer `400` (`missing_origin`) without synthesizing
 `X-Fingerly-Origin`. A request whose `X-Api-Key` is missing or is not a
 `fly_pk_` key of the proxy key's environment (a secret `fly_sk_` key
 included) answers `401` and is not forwarded. Bodies over 1 MiB are refused
 with `413`, redirects are not followed, and a missing or malformed proxy key
-answers `503`. Other methods answer `405` with `Allow: POST`.
+answers `503`. Other methods answer `405` with `Allow: POST`. The API has 5
+seconds to accept the connection and 5 more to start its answer; Caddy answers
+`504` when it runs out of time and `502` when it cannot reach the API. Caddy
+raises these two and the `413` as errors, which drop the headers set so far, so
+the `handle_errors` block answers them with the same `Cache-Control: no-store`.
+Errors on the rest of your site are not touched.
 
 Back to the page: an API redirect (`3xx`), or any status outside `200` to
 `599`, answers `502` marked `no-store` with none of its headers or body (a

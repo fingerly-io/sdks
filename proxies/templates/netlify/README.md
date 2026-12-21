@@ -30,7 +30,9 @@ method is refused.
    ```
 
    Use the UI rather than `netlify env:set`, which takes the value on the
-   command line and so leaves the key in your shell history.
+   command line and so leaves the key in your shell history. On a plan
+   without scopes there is none to choose: the variable applies everywhere,
+   edge functions included.
 5. Deploy.
 6. Point the browser SDK at the path:
 

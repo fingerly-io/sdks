@@ -36,6 +36,10 @@ other path and method is refused. The image runs as an unprivileged user.
 
    Docker reads the file when it creates the container. Keep it to create the
    container again, or delete it and repeat step 3 when you do.
+   `remote` is right only when visitors connect to the container directly. With
+   a proxy or load balancer in front, as in the next step, replace it with the
+   source that fits (below), or every visitor is recorded with that proxy's
+   address.
 5. Route exactly `/k7x2qm4a` on your site's host to the container, `POST`
    bodies included, from the proxy or load balancer in front of it.
 6. Point the browser SDK at the path:
