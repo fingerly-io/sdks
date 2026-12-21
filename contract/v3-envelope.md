@@ -55,24 +55,64 @@ When `attest` is present, it is a JSON object with the following fields:
 
 ### 1.3 Response Body (`IdentifyOut`)
 
-`IdentifyOut` carries the verdict, unidentifiable visitor outputs and attestation key metadata:
+`IdentifyOut` is the client contract: the answer of `/ingest` to every caller,
+and of `/identify` to every caller but a secret key called directly. It carries
+the verdict in two objects, `visitor` and `risk`, and the attestation key
+metadata. Every key is always present, `null` when not issued.
 
-| Field | Type | Presence | Description |
-|---|---|---|---|
-| `request_id` | `string` | always | Unique event identifier. |
-| `identifiable` | `bool` | always | Whether the submission met platform identifiability criteria. |
-| `visitor_id` | `string` | always | Stable project-scoped visitor identifier, or `""` whenever `identifiable == false`, the report is from a genuine embedded WebView, or an unmatched Web report is high-risk. |
-| `visitor_is_new` | `bool` | always | `true` only when a new visitor row was minted; always `false` when `visitor_id == ""`. |
-| `visitor_confidence` | `number` | always | Match confidence in `0..1` (`0` when `visitor_id == ""`). |
-| `suspect_score` | `int` | audience-gated | Weighted risk score (omitted on public keys with `hide_client_score`). |
-| `suspect_level` | `string` | audience-gated | `"low"`, `"medium"`, or `"high"` (omitted on public keys with `hide_client_score`). |
-| `triggers` | `IdentifyTriggerOut[]` | audience-gated | Active risk signals and weights (omitted on public keys with `hide_client_score`). |
-| `attest_key_status` | `string` | when `attest` was sent and the key could be checked | What became of the presented key: `"registered"`, `"valid"`, `"rekey_required"` or `"rejected"` (section 1.5). Given to every audience, including public keys with `hide_client_score`. |
-| `attest_key_id` | `string` | whenever `attest` was sent | The `key_id` the server evaluated on this request, copied from `attest.key_id`. |
-| `next_attestation` | `AttestationChallengeOut` | native responses | Fresh stateless challenge offer piggybacked on mobile responses for `1-RTT` steady-state calls. Omitted on Web. |
-| `next_ticket` | `WebTicketOut` | Web responses | A fresh web freshness ticket for the next report from the same page, so it needs no ticket request (section 1.6). Left out when no ticket could be signed; the page then asks for one. Omitted on native. |
-| `next_mark` | `string` | Web responses to `continuity: "device"` from iPhone Safari | The device mark to keep and send as `mark` from now on (section 1.9). Omitted while the mark the report carried stays valid. |
-| `next_seal` | `WebSealOut` | Web responses to `continuity: "session"` or `"device"` | The session seal to send as `seal` on the next report from this tab (section 1.8). Present only when a private window was identified and a seal could be signed. Omitted on native. |
+```json
+{
+  "request_id": "01a0a84b-e6a2-7c09-9f51-0b3d7a26c8e4",
+  "state": "enriched",
+  "duplicate": false,
+  "visitor": { "id": "X9pL2mRc7KvT4bQw8NdF", "identifiable": true, "is_new": false, "confidence": 96 },
+  "risk": { "score": 44, "level": "high" },
+  "attest_key_status": null,
+  "attest_key_id": null,
+  "next_attestation": null,
+  "next_ticket": null,
+  "next_seal": null,
+  "next_mark": null
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `request_id` | `string` | Unique event identifier. |
+| `state` | `string` | `"enriched"`, or `"unavailable"` when the address could not be looked up and the event went unscored. New values can be added. |
+| `duplicate` | `bool` | `true` when the answer replays the stored answer of an earlier submission under the same `Idempotency-Key`. |
+| `visitor.id` | `string \| null` | Stable project-scoped visitor identifier, or `null` whenever `visitor.identifiable` is `false`, the report is from a genuine embedded WebView, or an unmatched Web report is high-risk. |
+| `visitor.identifiable` | `bool` | Whether the submission met platform identifiability criteria. |
+| `visitor.is_new` | `bool` | `true` only when this answer created the visitor; always `false` when `visitor.id` is `null`. |
+| `visitor.confidence` | `int` | Match confidence, `0` to `100` (`0` when `visitor.id` is `null`). |
+| `risk` | `object \| null` | `{ "score": int, "level": string }`, the weighted score and its band (`"low"`, `"medium"` or `"high"`; new values can be added). `null` when the event is unscored or the SDK key hides the score from the client (`hide_client_score`). The threshold and the signals that fired are never in this answer. |
+| `attest_key_status` | `string \| null` | What became of the presented key: `"registered"`, `"valid"`, `"rekey_required"` or `"rejected"` (section 1.5). Given to every audience, including public keys with `hide_client_score`. `null` when `attest` was not sent or the key could not be checked. |
+| `attest_key_id` | `string \| null` | The `key_id` the server evaluated on this request, copied from `attest.key_id`; `null` when `attest` was not sent. |
+| `next_attestation` | `AttestationChallengeOut \| null` | Fresh stateless challenge offer piggybacked on native responses for `1-RTT` steady-state calls. `null` on Web. |
+| `next_ticket` | `WebTicketOut \| null` | A fresh web freshness ticket for the next report from the same page, so it needs no ticket request (section 1.6). `null` when no ticket could be signed, and on native. |
+| `next_mark` | `string \| null` | The device mark to keep and send as `mark` from now on (section 1.9), on Web answers to `continuity: "device"` from iPhone Safari. `null` while the mark the report carried stays valid. |
+| `next_seal` | `WebSealOut \| null` | The session seal to send as `seal` on the next report from this tab (section 1.8), on Web answers to `continuity: "session"` or `"device"`. Present only when a private window was identified and a seal could be signed. `null` on native. |
+
+A replay whose stored record holds no verdict answers `request_id`,
+`duplicate: true`, the stored `state` (or `"enriched"`), `visitor` with
+`id: null` and `identifiable: false`, and `risk: null`.
+
+A secret key calling `/identify` directly gets `IdentifyBackendOut` instead:
+`request_id`, `duplicate`, `event` (the event object, or `null` on a replay
+whose record holds none) and the same six `attest_*` and `next_*` keys. A
+client SDK never receives it, because client SDKs refuse secret, proxy and
+management keys before they send anything.
+
+**Client SDK reading rules.** Every key above is expected; `visitor.id` and
+`risk` read `null` as the language's null; unknown keys and unknown enum values
+never fail the read. The web result is `IdentifyResult { requestId, state,
+duplicate, visitor: { id, identifiable, isNew, confidence }, risk: { score,
+level } | null }`, and Android, iOS and the bridges use the same nesting. An
+answer with a top-level `visitor_id` is the flat answer of a server that
+predates this shape (fixture `identify_legacy_flat`: `visitor_id`, `""` when
+not identifiable, `identifiable`, `visitor_is_new`, `visitor_confidence`,
+`suspect_score`, `suspect_level`); the client SDKs read it into the same
+result, and every `identify_*` fixture and its flat form give equal results.
 
 `AttestationChallengeOut` (returned both in `IdentifyOut.next_attestation` and by cold-start `POST /api/v1/attestation/challenge`):
 
@@ -260,7 +300,7 @@ A `seal` without `continuity: "session"` is ignored. Neither field is part of a 
 
 The device mark recognises iPhone Safari on later visits of a page that asks for it with `continuity: "device"`. It is a random value signed by the platform. It names no visitor, and it is honoured only for the project and the page origin it was issued to.
 
-A private window starts without one and loses its own when it closes. The server can still answer it, or the phone's normal window, with the visitor of the other one, when what the report carries supports it. Such an answer is never reported as certain: its `visitor_confidence` is at most `99`, depending on what it rests on, and the mark issued with it keeps that number on later visits. When two phones fit, neither is named.
+A private window starts without one and loses its own when it closes. The server can still answer it, or the phone's normal window, with the visitor of the other one, when what the report carries supports it. Such an answer is never reported as certain: its `visitor.confidence` is at most `99`, depending on what it rests on, and the mark issued with it keeps that number on later visits. When two phones fit, neither is named.
 
 **Request.** `mark` carries the value held. `clock`, `touch` and `uptime` carry short technical readings as plain numbers: at most 40 pairs, one unsigned 32 bit integer, and at most 8 triples. What they mean is the server's decision. All four are ignored without `continuity: "device"`, and so are numbers that cannot be used. A value of another JSON type is refused like any malformed body. None of them is part of a ticket request.
 

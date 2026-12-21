@@ -19,7 +19,7 @@ completely fabricated or cohort-masked value, and nothing about the value
 alone says so. That is a worse failure mode than a missing signal, because a
 missing signal makes a detector abstain whereas a substituted or uniform value
 either splits one returning visitor across sessions or merges strangers onto one
-shared `visitorId`.
+shared `visitor.id`.
 
 Three rules follow in `v: 3`:
 
@@ -40,13 +40,13 @@ Three rules follow in `v: 3`:
    signature), WebKit consistency on Safari Private Browsing, and Gecko RFP
    consistency on Tor/Firefox before dropping farbled components or exempting
    `fingerprint_suppressed` (`+16`).
-3. **Return Option B (`visitorId: ""`) instead of colliding strangers.** When
+3. **Return Option B (`visitor.id: null`) instead of colliding strangers.** When
    correlated cohort masking leaves fewer than `6` independent Tier-A hard
    components (`identifiable: false`), the server declines both `ExactKey` and
    fuzzy candidate matching, skips PostgreSQL `Visitors.Mint()` (zero database
    row growth), suppresses `fingerprint_suppressed` on verified privacy
-   browsers, and returns `identifiable: false`, `visitorId: ""`,
-   `visitorIsNew: false`, `visitorConfidence: 0`. Running Brave, Tor, or Safari
+   browsers, and returns `identifiable: false`, `visitor.id: null`,
+   `visitor.isNew: false`, `visitor.confidence: 0`. Running Brave, Tor, or Safari
    Private Browsing is never scored as tampering.
 
 ## Brave
@@ -139,7 +139,7 @@ independent Tier-A components on a masked session, two bad outcomes would occur:
 
 1. Uniformly masked attributes across identical iPhone or Mac models would meet
    the `MinimumHardComponents = 6` bar and **collide strangers onto a single
-   shared `visitorId`**.
+   shared `visitor.id`**.
 2. Session-keyed canvas hashes would miss on every new private tab and bloat
    PostgreSQL `visitor_identities` with orphan rows.
 
@@ -153,8 +153,8 @@ Private Browsing (and aggressive Brave / Tor RFP) falls below
 
 - The server skips `ExactKey` and fuzzy candidate lookup, skips
   `Visitors.Mint()` (zero PostgreSQL writes), and returns **Option B**:
-  `identifiable: false`, `visitorId: ""`, `visitorIsNew: false`,
-  `visitorConfidence: 0`.
+  `identifiable: false`, `visitor.id: null`, `visitor.isNew: false`,
+  `visitor.confidence: 0`.
 - Because WebKit engine behavior (`engine`, `math`, `errors`, CSS `@supports`)
   is consistent and untampered, `Identifier` exempts `fingerprint_suppressed`
   (`+16`), leaving only `incognito` (`+4`) rather than a false `"medium"` risk
@@ -260,7 +260,7 @@ bucket evasion (`server/domain/identity/`):
      zeroes `measureText` (`text_metrics_width == 0`), replaces plugins with 2
      synthetic entries, empties voices, and clamps `navigator.languages` to
      `["en-US", "en"]`, identity is withheld (`identifiable: false`,
-     `visitorId: ""`) and the `identity_obfuscated` risk signal (`weight: 16`)
+     `visitor.id: null`) and the `identity_obfuscated` risk signal (`weight: 16`)
      is emitted instead.
 2. **Dual coarse buckets (`00046_v3_identity_dual_buckets.sql`)**: Historically,
    including `hardware.cores` in a single candidate bucket caused Brave's

@@ -43,7 +43,7 @@ than to the device.
 What leaves the device is a single-pass `v: 3` envelope carrying raw signal
 measurements (plus a hardware signature on native mobile). What we add
 server-side is an IP-derived, approximate location and network classification,
-a visitor identifier (`visitor_id`, or `""` when unidentifiable) and a risk
+a visitor identifier (`visitor.id`, or `null` when unidentifiable) and a risk
 score. By default, and only after consent, the browser SDK keeps one value in
 `sessionStorage` for the life of the tab when a private window was identified,
 and on an iPhone one in `localStorage` that outlives the visit (§2.1). A page can
@@ -120,14 +120,14 @@ Things worth stating plainly for privacy reviewers:
   apart.
 - **Hardened and private browsers are not coerced into shared IDs.** Verified
   Brave Shields farbling and Tor Browser / Firefox RFP are never matched or
-  minted: the server answers `identifiable: false`, `visitor_id: ""`,
-  `visitor_is_new: false`, `visitor_confidence: 0`, writes zero PostgreSQL
+  minted: the server answers a `visitor` with `identifiable: false`,
+  `id: null`, `is_new: false` and `confidence: 0`, writes zero PostgreSQL
   visitor rows, and exempts `fingerprint_suppressed`. A Safari private window
   is recognised as the visitor seen in a normal window when the browser's
   configuration is distinctive enough to tell it from other devices, and that
-  answer carries a `visitor_confidence` below `100`. Otherwise it is answered
-  the same way as the hardened browsers: `identifiable: false`, an empty
-  `visitor_id`, zero visitor rows, and no `fingerprint_suppressed`.
+  answer carries a `visitor.confidence` below `100`. Otherwise it is answered
+  the same way as the hardened browsers: `identifiable: false`, a `null`
+  `visitor.id`, zero visitor rows, and no `fingerprint_suppressed`.
 
 ### 2.1 What the browser SDK writes
 
@@ -383,8 +383,8 @@ bridges.
   `embedding`). On the server:
   - **Genuine mobile WebViews** whose runtime signals agree with a real mobile
     WebView are never matched or minted: the server keeps the event on
-    `state: "enriched"` with `identifiable: false`, `visitor_id: ""`,
-    `visitor_is_new: false`, `visitor_confidence: 0`, records
+    `state: "enriched"` with a `visitor` of `identifiable: false`, `id: null`,
+    `is_new: false` and `confidence: 0`, records
     `embedded_web_view` at default weight `0` alongside IP/network/velocity
     checks, and bills zero identification credits (`charge_kind = 'lookup'`).
   - **Spoofed WebView claims** (such as a desktop headless Chrome bot sending a
@@ -477,7 +477,7 @@ infrastructure with the same data minimization guarantees.
 | VPN, proxy, Tor, datacenter, relay and mobile tunnel flags; abuse/attack flags; ASN | Same local first-party IP database | **Zero visitor IP addresses are ever sent to third parties**; the MMDB file is read from local disk and refreshed daily |
 | Origin, `Sec-Fetch-*`, user agent, and `tag` | The request | User agent is parsed into browser/app, OS and device class |
 | `visitor_id` | Minted by Fingerly (or `""` when `identifiable == false`) | Opaque 20-char random ID scoped to your project (the same in all of its environments, different in every other project); never derived from a signal hash, never chosen by the client, and left empty (`""`, zero DB rows) on unidentifiable privacy browsers, genuine embedded WebViews, and unmatched high-risk bot traffic |
-| `suspect_score`, `suspect_level`, and `triggers` | Server risk engine | Stored with the exact signal weights, confidences and reason tokens in force when evaluated (supporting GDPR Art. 22 explanations). `triggers` never leave the backend; `HideClientScore` optionally hides `suspect_score` and `suspect_level` from public SDK responses |
+| `suspect_score`, `suspect_level`, and `triggers` | Server risk engine | Stored with the exact signal weights, confidences and reason tokens in force when evaluated (supporting GDPR Art. 22 explanations). The signals that fired never leave the backend; client SDK answers carry only `risk` (score and level), which `hide_client_score` can hide |
 
 ## 7. Retention
 
@@ -513,7 +513,7 @@ infrastructure with the same data minimization guarantees.
   `android_attestation_keys`) to `visitor_id`
 - No fingerprinting inside in-app WebViews: device-fingerprinting collectors are
   skipped on the client and genuine WebViews stay on `state: "enriched"` with
-  `visitor_id: ""` on the server (§3.3)
+  `visitor.id: null` on the server (§3.3)
 - No shared fallback `visitor_id` collisions on masked privacy browsers (Brave
   Shields, Tor Browser, and a Safari private window that cannot be told from
   other devices return `visitor_id: ""` with zero PostgreSQL rows minted)

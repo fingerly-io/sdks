@@ -50,6 +50,27 @@ for (const [repo, names] of Object.entries(copies)) {
     }
   }
 }
+// @fingerly/types is one repository mounted three times: at client/web/types
+// here, and at packages/types inside the React Native and Lynx bridges. All
+// three must name the same commit, so the bridges speak the web types exactly.
+const gitlink = (repoDir, path) => {
+  const entry = execFileSync('git', ['ls-tree', 'HEAD', path], { cwd: repoDir, encoding: 'utf8' }).trim()
+  return entry.split(/\s+/)[2]
+}
+const typesCommit = gitlink(resolve(root, '..'), 'client/web/types')
+for (const bridge of ['../client/mobile/react-native', '../client/mobile/lynx']) {
+  const bridgeDir = resolve(root, bridge)
+  if (!existsSync(resolve(bridgeDir, '.git'))) {
+    console.log(`${bridge} is not checked out; skipped its @fingerly/types check.`)
+    continue
+  }
+  const pinned = gitlink(bridgeDir, 'packages/types')
+  if (pinned !== typesCommit) {
+    const message = `${bridge}/packages/types is at ${pinned}, client/web/types at ${typesCommit}`
+    if (check) throw new Error(`${message}; move both to one @fingerly/types commit`)
+    console.log(`${message}: move both to one @fingerly/types commit.`)
+  }
+}
 if (process.argv.includes('--docs-check')) {
   const docs = resolve(process.env.FINGERLY_PANELS_DIR ?? resolve(root, '../../panels'), 'apps/docs/public/openapi.json')
   if (hash(readFileSync(docs)) !== files['openapi.json']) throw new Error('Published docs OpenAPI differs from the server export')
