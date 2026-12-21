@@ -2,6 +2,7 @@
  * The single-pass v3 client every browser SDK wraps.
  */
 
+import { resultOf } from './answer.js'
 import { ClockSampler } from './clock.js'
 import { assertConsentState, ConsentError } from './consent.js'
 import {
@@ -44,7 +45,6 @@ import type {
   SdkPlatform,
   SignalOutcome,
   SignalReport,
-  SuspectLevel,
 } from './types.js'
 import { SDK_VERSION } from './version.js'
 
@@ -53,7 +53,10 @@ export const SCHEMA_VERSION = 1
 export interface FingerlyClientOptions {
   /** API route version. Defaults to v1. */
   apiVersion?: string
-  /** The SDK key, from the dashboard. A public key is safe in a page. */
+  /**
+   * The publishable SDK key (`fly_pk_`), from the dashboard. It is safe in a
+   * page. Secret, proxy and management keys are refused.
+   */
   apiKey: string
   /** Ordered first-party ingestion URLs. */
   endpoints?: string | readonly string[]
@@ -149,10 +152,6 @@ function assertAgentDetection(mode: unknown): asserts mode is AgentDetection | u
       `Fingerly agentDetection must be 'interaction' or left out (received ${JSON.stringify(mode)})`,
     )
   }
-}
-
-function isSuspectLevel(value: unknown): value is SuspectLevel {
-  return value === 'low' || value === 'medium' || value === 'high'
 }
 
 function isEmbeddedSafeSource(source: Source): boolean {
@@ -546,7 +545,8 @@ export class FingerlyClient {
     }
 
     // Own fields of the answer only (`WEB-09`): a field the server left out
-    // (for example the score on a key that hides it) stays absent.
+    // (for example the score on a key that hides it) stays absent. The answer
+    // is grouped, or flat when it has a top-level `visitor_id`.
     const answer = ownCopy(response)
     if (this.platform === 'web') {
       const next = heldTicket(answer.next_ticket, false)
@@ -558,29 +558,7 @@ export class FingerlyClient {
     // A mark stays valid until the server sends another one.
     const nextMark = this.#clock && this.consentState === 'granted' ? readMark(answer.next_mark) : undefined
     if (nextMark !== undefined) storeMark(nextMark)
-    const visitorId = typeof answer.visitor_id === 'string' ? answer.visitor_id : ''
-    // The report is not part of the result (`WEB-14`): it describes the
-    // device, and callers that keep the result in application state would
-    // keep it too. `collect()` returns it for debugging.
-    return {
-      requestId: typeof answer.request_id === 'string' ? answer.request_id : '',
-      visitorId,
-      visitorIsNew: visitorId === '' ? false : answer.visitor_is_new === true,
-      visitorConfidence:
-        visitorId === '' ||
-        typeof answer.visitor_confidence !== 'number' ||
-        !Number.isFinite(answer.visitor_confidence)
-          ? 0
-          : answer.visitor_confidence,
-      identifiable: answer.identifiable === true,
-      duplicate: answer.duplicate === true,
-      state: typeof answer.state === 'string' ? answer.state : '',
-      suspectScore:
-        typeof answer.suspect_score === 'number' && Number.isFinite(answer.suspect_score)
-          ? answer.suspect_score
-          : null,
-      suspectLevel: isSuspectLevel(answer.suspect_level) ? answer.suspect_level : null,
-    }
+    return resultOf(answer)
   }
 
   /**

@@ -52,7 +52,7 @@ describe('a polluted Object.prototype (WEB-09)', () => {
     const { result, body, statuses } = await run()
     expect(statuses).toEqual({ plain: 'ok', slow: 'ok' })
     expect('tag' in body).toBe(false)
-    expect(result.suspectLevel).toBeNull()
+    expect(result.risk).toBeNull()
   })
 
   it.each([
@@ -79,27 +79,49 @@ describe('a polluted Object.prototype (WEB-09)', () => {
     expect(JSON.stringify(body)).not.toContain('polluted-tag')
   })
 
+  const EMPTY_RESULT = {
+    requestId: 'r1',
+    state: '',
+    duplicate: false,
+    visitor: { id: null, identifiable: false, isNew: false, confidence: 0 },
+    risk: null,
+  }
+
   it('response fields the server omitted stay absent', async () => {
-    pollute('suspect_level', 'low')
-    pollute('suspect_score', 1)
-    pollute('visitor_id', 'polluted-visitor')
-    pollute('identifiable', true)
-    pollute('visitor_confidence', 0.99)
-    pollute('visitor_is_new', true)
+    pollute('visitor', { id: 'polluted-visitor', identifiable: true, is_new: true, confidence: 99 })
+    pollute('risk', { score: 1, level: 'low' })
     pollute('duplicate', true)
     pollute('state', 'polluted')
     const { result } = await run()
-    expect(result).toEqual({
-      requestId: 'r1',
-      visitorId: '',
-      visitorIsNew: false,
-      visitorConfidence: 0,
-      identifiable: false,
-      duplicate: false,
-      state: '',
-      suspectScore: null,
-      suspectLevel: null,
+    expect(result).toEqual(EMPTY_RESULT)
+  })
+
+  it('a polluted visitor_id does not switch the answer to the flat shape', async () => {
+    pollute('visitor_id', 'polluted-visitor')
+    pollute('suspect_level', 'low')
+    pollute('suspect_score', 1)
+    pollute('identifiable', true)
+    pollute('visitor_confidence', 99)
+    pollute('visitor_is_new', true)
+    const { result } = await run()
+    expect(result).toEqual(EMPTY_RESULT)
+  })
+
+  it('keys missing inside the visitor and risk the server sent stay absent', async () => {
+    pollute('id', 'polluted-visitor')
+    pollute('identifiable', true)
+    pollute('is_new', true)
+    pollute('confidence', 99)
+    pollute('score', 1)
+    pollute('level', 'low')
+    const submit = vi.fn(async (_s: IdentifySubmission) => ({ request_id: 'r1', visitor: {}, risk: {} }))
+    const c = new FingerlyClient({
+      apiKey: 'fly_pk_development_test',
+      consent: 'granted',
+      sources: [plain],
+      transport: { submit },
     })
+    expect(await c.identify()).toEqual(EMPTY_RESULT)
   })
 
   it('embeddedSafe does not let a source run inside an app', async () => {

@@ -6,7 +6,10 @@ import type { Source } from '../src/source.js'
 import { TransportError, type SubmitResponse, type Transport } from '../src/transport.js'
 import type { ConsentState } from '../src/types.js'
 
-const ANSWER: SubmitResponse = { request_id: 'request-1', visitor_id: 'visitor-1', identifiable: true }
+const ANSWER: SubmitResponse = {
+  request_id: 'request-1',
+  visitor: { id: 'visitor-1', identifiable: true, is_new: false, confidence: 90 },
+}
 
 /** A transport that counts, and answers the way the server does. */
 function fakeTransport(answer: SubmitResponse = ANSWER) {
@@ -58,7 +61,7 @@ describe('consent', () => {
     const fingerly = client({ sources: [prereq.source, main.source], transport, consent: 'granted' })
 
     const result = await fingerly.identify()
-    expect(result.visitorId).toBe('visitor-1')
+    expect(result.visitor.id).toBe('visitor-1')
 
     expect(prereq.calls.count).toBe(1)
     expect(main.calls.count).toBe(1)

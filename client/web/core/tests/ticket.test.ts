@@ -79,7 +79,7 @@ describe('web freshness ticket (R8)', () => {
     const ticket = vi.fn<NonNullable<Transport['ticket']>>(async () => fresh('t1'))
     await client({ submit: async () => ({ request_id: 'r1' }), ticket }).identify()
     const request: TicketRequest = ticket.mock.calls[0]![0]
-    expect(request).toEqual({ v: 3, op: 'ticket', sdk: { platform: 'web', version: '0.8.1' } })
+    expect(request).toEqual({ v: 3, op: 'ticket', sdk: { platform: 'web', version: '1.0.0' } })
   })
 
   it('reuses a held next_ticket instead of asking, once', async () => {
@@ -154,9 +154,9 @@ describe('web freshness ticket (R8)', () => {
   })
 
   it('sends the report without a ticket when the ticket request fails', async () => {
-    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r1', visitor_id: 'v1' }))
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r1', visitor: { id: 'v1' } }))
     const rejecting = client({ submit, ticket: async () => Promise.reject(new Error('down')) })
-    await expect(rejecting.identify()).resolves.toMatchObject({ requestId: 'r1', visitorId: 'v1' })
+    await expect(rejecting.identify()).resolves.toMatchObject({ requestId: 'r1', visitor: { id: 'v1' } })
 
     const throwing = client({
       submit,
@@ -488,7 +488,7 @@ describe('HttpTransport ticket requests', () => {
       endpoints: '/k7x2qm4a',
       fetchImpl: fetchImpl as unknown as typeof fetch,
     })
-    const request: TicketRequest = { v: 3, op: 'ticket', sdk: { platform: 'web', version: '0.8.1' } }
+    const request: TicketRequest = { v: 3, op: 'ticket', sdk: { platform: 'web', version: '1.0.0' } }
     await expect(transport.ticket(request)).resolves.toMatchObject({ ticket: 'abc_-9' })
     const [url, init] = fetchImpl.mock.calls[0]!
     expect(url).toBe('/k7x2qm4a')
@@ -509,7 +509,7 @@ describe('HttpTransport ticket requests', () => {
       endpoints: ['/first', '/second'],
       fetchImpl: fetchImpl as unknown as typeof fetch,
     })
-    const request: TicketRequest = { v: 3, op: 'ticket', sdk: { platform: 'web', version: '0.8.1' } }
+    const request: TicketRequest = { v: 3, op: 'ticket', sdk: { platform: 'web', version: '1.0.0' } }
     await expect(transport.ticket(request)).resolves.toMatchObject({ ticket: 'ok' })
     expect(fetchImpl.mock.calls.map((call) => call[0])).toEqual(['/first', '/second'])
 
@@ -522,7 +522,7 @@ describe('HttpTransport ticket requests', () => {
   })
 
   it('rejects an answer without a usable ticket', async () => {
-    const request: TicketRequest = { v: 3, op: 'ticket', sdk: { platform: 'web', version: '0.8.1' } }
+    const request: TicketRequest = { v: 3, op: 'ticket', sdk: { platform: 'web', version: '1.0.0' } }
     for (const body of [{}, { ticket: 'a b', expires_at: expiresIn(1) }, { ticket: 'ok' }]) {
       const transport = new HttpTransport({
         apiKey: 'k',
@@ -615,7 +615,7 @@ describe('against a local R8 mock server', () => {
           return
         }
         reports.push(body as unknown as IdentifySubmission)
-        response.end(JSON.stringify({ request_id: 'r1', visitor_id: 'v1' }))
+        response.end(JSON.stringify({ request_id: 'r1', visitor: { id: 'v1' } }))
       })()
     })
     await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', () => resolve()))
@@ -627,7 +627,7 @@ describe('against a local R8 mock server', () => {
       sources: [plain],
       endpoints: `http://127.0.0.1:${port}/p`,
     })
-    await expect(c.identify()).resolves.toMatchObject({ visitorId: 'v1' })
+    await expect(c.identify()).resolves.toMatchObject({ visitor: { id: 'v1' } })
     expect(reports).toHaveLength(1)
     expect(reports[0]).not.toHaveProperty('ticket')
   })

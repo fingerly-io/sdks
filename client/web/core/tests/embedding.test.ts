@@ -17,9 +17,10 @@ import type { SubmitResponse, Transport } from '../src/transport.js'
 
 const ANSWER: SubmitResponse = {
   request_id: 'request-1',
-  visitor_id: '',
-  identifiable: false,
   state: 'enriched',
+  duplicate: false,
+  visitor: { id: null, identifiable: false, is_new: false, confidence: 0 },
+  risk: null,
 }
 
 function fakeTransport() {
@@ -148,8 +149,8 @@ describe('an in-app web view (F-01 DPLA-safe subset)', () => {
       lies: [{ id: 'Navigator.prototype.userAgent', kind: 'descriptor' }],
       engine: { observed: 'v8', claimed: 'webkit' },
     })
-    expect(result.visitorId).toBe('')
-    expect(result.visitorIsNew).toBe(false)
+    expect(result.visitor.id).toBeNull()
+    expect(result.visitor.isNew).toBe(false)
   })
 
   it('collects the same DPLA-safe report locally via collect()', async () => {

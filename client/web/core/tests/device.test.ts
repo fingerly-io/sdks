@@ -168,8 +168,8 @@ describe('device continuity', () => {
       setItem: () => { throw new Error('refused') },
       removeItem: () => { throw new Error('refused') },
     })
-    answer = { visitor_id: 'v', next_mark: 'mark' }
-    await expect(client('device').identify()).resolves.toMatchObject({ visitorId: 'v' })
+    answer = { visitor: { id: 'v' }, next_mark: 'mark' }
+    await expect(client('device').identify()).resolves.toMatchObject({ visitor: { id: 'v' } })
   })
 
   it('does nothing in the web view of an app', async () => {

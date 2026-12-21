@@ -26,10 +26,13 @@ export { hash64 } from './hash.js'
 export { hasOwn, own, ownCopy } from './own.js'
 
 export {
+  BACKEND_KEY_CODE,
   HttpTransport,
   NO_SECURE_RANDOM_CODE,
   SDK_KEY_HEADER,
   TransportError,
+  type FlatSubmitResponse,
+  type GroupedSubmitResponse,
   type HttpTransportOptions,
   type SubmitResponse,
   type Transport,

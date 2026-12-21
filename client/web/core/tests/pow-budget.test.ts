@@ -23,14 +23,14 @@ describe('ticket_pow budget fallback (R12)', () => {
   it('sends the ticket without ticket_pow when the budget runs out', async () => {
     solvePow.mockReset()
     solvePow.mockResolvedValue(undefined)
-    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r', visitor_id: 'v' }))
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r', visitor: { id: 'v' } }))
     const c = new FingerlyClient({
       apiKey: 'k',
       consent: 'granted',
       sources: [plain],
       transport: { submit, ticket: async () => powTicket() },
     })
-    await expect(c.identify()).resolves.toMatchObject({ visitorId: 'v' })
+    await expect(c.identify()).resolves.toMatchObject({ visitor: { id: 'v' } })
     expect(submit.mock.calls[0]![0].ticket).toBe('abc')
     expect(submit.mock.calls[0]![0]).not.toHaveProperty('ticket_pow')
   })

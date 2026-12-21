@@ -50,8 +50,15 @@ package for you.
   `'extended'`.
 - **In-app WebViews.** When the page runs inside an in-app WebView, only
   non-identifying sources run.
-- **Unidentifiable visitors.** Whenever `identifiable` is `false`, `visitorId`
-  is `""` and `visitorIsNew` is `false`.
+- **The result.** `identify()` resolves with `requestId`, `state`,
+  `duplicate`, `visitor` (`id`, `identifiable`, `isNew`, `confidence`) and
+  `risk` (`score` and `level`). Whenever `identifiable` is `false`,
+  `visitor.id` is `null` and `visitor.isNew` is `false`. `risk` is `null` when
+  the event is unscored or the SDK key hides the score.
+- **Publishable keys only.** The transport refuses secret (`fly_sk_`), proxy
+  (`fly_px_`) and management (`fly_mk_`) keys with a `TransportError` whose
+  `code` is `BACKEND_KEY_CODE`, before anything is sent. A backend uses a
+  server SDK.
 - **Freshness ticket (web).** Each report carries a single-use `ticket` the
   server issued, so a recorded report cannot be replayed. The answer's
   `next_ticket` is held in memory for the next report; only when none is held
@@ -108,11 +115,12 @@ browser set). For a working example, start from the
   `MARK_STORAGE_KEY` (`__fingerly_mark__`).
 - `collect()`, the scheduler that runs sources under a budget, and the
   `Source` type with its helper errors.
-- `isSuspiciousLevel()`, which reads the server's `suspectLevel` the same way in
+- `isSuspiciousLevel()`, which reads the server's `risk.level` the same way in
   every binding: `true` for `medium` or `high`, `false` for `low`, `null` when
   absent.
 - The shared types, including `FingerlyClientOptions`, `IdentifyOptions`,
-  `IdentifyResult`, `ConsentState` and `SignalReport`.
+  `IdentifyResult`, `IdentifyVisitor`, `IdentifyRisk`, `ConsentState` and
+  `SignalReport`, and the named values such as `SuspectLevel` and `Signal`.
 
 `FingerlyClientOptions` takes `apiKey`, `endpoints`, `fallbackToDefaultEndpoint`,
 `apiVersion`, `consent` (defaults to `pending`), `platform`, `sources`,

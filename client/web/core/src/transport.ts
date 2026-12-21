@@ -12,7 +12,6 @@ import { DEFAULT_ENDPOINT } from './routing.js'
 import type {
   FreshnessTicket,
   IdentifySubmission,
-  IdentifyTrigger,
   SessionSeal,
   SuspectLevel,
   TicketRequest,
@@ -28,35 +27,59 @@ const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key'
 const REQUEST_IN_PROGRESS_CODE = 'request_in_progress'
 const DEFAULT_IN_PROGRESS_RETRY_MS = 1000
 
-/**
- * What the server sends back - the wire shape of `schemas.IdentifyOut`.
- */
-export interface SubmitResponse {
+/** The keys both shapes of the identification answer share. */
+interface SubmitResponseBase {
   request_id: string
-  duplicate?: boolean
-  visitor_id?: string
-  visitor_is_new?: boolean
-  identifiable?: boolean
-  visitor_confidence?: number
   state?: string
-  reason?: string
-  suspect_score?: number | null
-  suspect_level?: SuspectLevel | string | null
-  triggers?: IdentifyTrigger[]
+  duplicate?: boolean
   /** Web only: the ticket for this page's next report. */
-  next_ticket?: FreshnessTicket
+  next_ticket?: FreshnessTicket | null
   /**
    * Web only: the session seal for this tab's next report, when the report
    * asked for `continuity: 'session'` and the server issued one.
    */
-  next_seal?: SessionSeal
+  next_seal?: SessionSeal | null
   /**
    * Web only: the device mark this browser keeps from now on, when the report
    * asked for `continuity: 'device'` and the one it carried, if any, does not
    * stay valid.
    */
-  next_mark?: string
+  next_mark?: string | null
 }
+
+/** The identification answer of the server (`IdentifyOut`), on the wire. */
+export interface GroupedSubmitResponse extends SubmitResponseBase {
+  visitor?: {
+    id?: string | null
+    identifiable?: boolean
+    is_new?: boolean
+    confidence?: number
+  } | null
+  risk?: { score?: number; level?: SuspectLevel | string } | null
+  /** App attestation keys; always `null` in a browser. */
+  attest_key_status?: string | null
+  attest_key_id?: string | null
+  next_attestation?: unknown
+}
+
+/**
+ * The flat identification answer, which a top-level `visitor_id` marks. The
+ * SDK reads it into the same result as the grouped answer.
+ */
+export interface FlatSubmitResponse extends SubmitResponseBase {
+  visitor_id?: string
+  visitor_is_new?: boolean
+  identifiable?: boolean
+  visitor_confidence?: number
+  suspect_score?: number | null
+  suspect_level?: SuspectLevel | string | null
+}
+
+/**
+ * What a submission is answered with: either shape of the identification
+ * answer. A custom {@link Transport} returns the parsed JSON body as it is.
+ */
+export type SubmitResponse = GroupedSubmitResponse | FlatSubmitResponse
 
 export interface Transport {
   /**
@@ -219,7 +242,10 @@ function retryDelay(failure: TransportError, attempt: number): number | null {
 export interface HttpTransportOptions {
   /** API route version. Defaults to v1. */
   apiVersion?: string
-  /** The SDK key. A public key in a page, a secret key on a backend. */
+  /**
+   * The publishable SDK key (`fly_pk_`). Secret, proxy and management keys
+   * are refused: they belong on a server, which uses a server SDK.
+   */
   apiKey: string
   /**
    * Ordered custom ingestion URLs, each posted to exactly as given: a
@@ -236,6 +262,18 @@ export interface HttpTransportOptions {
   requestTimeoutMs?: number
   /** Injected in tests and on platforms without a global `fetch`. */
   fetchImpl?: typeof fetch
+}
+
+/** The prefixes of the keys that belong on a server: secret, proxy and management. */
+const BACKEND_KEY_PREFIXES = ['fly_sk_', 'fly_px_', 'fly_mk_'] as const
+
+/** The code of the error raised when a secret, proxy or management key is given. */
+export const BACKEND_KEY_CODE = 'backend_key'
+
+/** Whether `key` is a secret, proxy or management key. */
+export function isBackendKey(key: string): boolean {
+  const trimmed = key.trim()
+  return BACKEND_KEY_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
 }
 
 function isMissingEndpoint(failure: TransportError): boolean {
@@ -333,6 +371,15 @@ export class HttpTransport implements Transport {
     const options = ownCopy(input) as HttpTransportOptions
     if (!options.apiKey) {
       throw new TransportError('An SDK key is required to submit a fingerprint')
+    }
+    if (typeof options.apiKey === 'string' && isBackendKey(options.apiKey)) {
+      throw new TransportError(
+        'This key belongs on a server, not in a page: use a publishable key (fly_pk_) here, ' +
+          'and keep secret, proxy and management keys on your backend',
+        undefined,
+        false,
+        BACKEND_KEY_CODE,
+      )
     }
 
     this.#apiKey = options.apiKey

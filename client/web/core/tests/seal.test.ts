@@ -209,7 +209,7 @@ describe("continuity 'session'", () => {
     const next = { ...sealed('seal-1'), visitor_id: 'v1', extra: { nested: true } }
     const submit = vi.fn<Transport['submit']>(async () => ({
       request_id: 'r1',
-      visitor_id: 'v1',
+      visitor: { id: 'v1' },
       next_seal: next as SessionSeal,
     }))
     await client({ submit }, { continuity: 'session' }).identify()
@@ -304,7 +304,7 @@ describe("continuity 'session'", () => {
 
   it('clears the stored seal when the answer carries no next_seal', async () => {
     const session = stubSession(stored(sealed('held')))
-    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r', visitor_id: 'v1' }))
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r', visitor: { id: 'v1' } }))
     const c = client({ submit }, { continuity: 'session' })
 
     await c.identify()
@@ -318,7 +318,7 @@ describe("continuity 'session'", () => {
 
   it('keeps the stored seal when the answer is a replay', async () => {
     const session = stubSession(stored(sealed('held')))
-    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r', visitor_id: 'v1', duplicate: true }))
+    const submit = vi.fn<Transport['submit']>(async () => ({ request_id: 'r', visitor: { id: 'v1' }, duplicate: true }))
     const c = client({ submit }, { continuity: 'session' })
 
     await c.identify()
@@ -448,13 +448,13 @@ describe("continuity 'session'", () => {
     }
     const submit = vi.fn<Transport['submit']>(async () => ({
       request_id: 'r',
-      visitor_id: 'v1',
+      visitor: { id: 'v1' },
       next_seal: sealed('seal-1'),
     }))
 
     vi.stubGlobal('sessionStorage', throwing)
     const c = client({ submit }, { continuity: 'session' })
-    await expect(c.identify()).resolves.toMatchObject({ requestId: 'r', visitorId: 'v1' })
+    await expect(c.identify()).resolves.toMatchObject({ requestId: 'r', visitor: { id: 'v1' } })
     await expect(c.identify()).resolves.toMatchObject({ requestId: 'r' })
     expect(() => c.setConsent('denied')).not.toThrow()
 
@@ -581,7 +581,7 @@ describe("continuity 'session'", () => {
 
     expect(ticket).toHaveBeenCalled()
     for (const [request] of ticket.mock.calls) {
-      expect(request).toEqual({ v: 3, op: 'ticket', sdk: { platform: 'web', version: '0.8.1' } })
+      expect(request).toEqual({ v: 3, op: 'ticket', sdk: { platform: 'web', version: '1.0.0' } })
       expect(request).not.toHaveProperty('seal')
       expect(request).not.toHaveProperty('continuity')
     }
@@ -648,7 +648,7 @@ describe('HttpTransport and the session seal', () => {
     const session = stubSession(stored(sealed('held')))
     const next = sealed('seal-2')
     const fetchImpl = vi.fn(async (_url: string, _init?: RequestInit) =>
-      new Response(JSON.stringify({ request_id: 'r1', visitor_id: 'v1', next_seal: next }), {
+      new Response(JSON.stringify({ request_id: 'r1', visitor: { id: 'v1' }, next_seal: next }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       }),
@@ -668,7 +668,7 @@ describe('HttpTransport and the session seal', () => {
       },
     })
 
-    await expect(c.identify()).resolves.toMatchObject({ requestId: 'r1', visitorId: 'v1' })
+    await expect(c.identify()).resolves.toMatchObject({ requestId: 'r1', visitor: { id: 'v1' } })
     const body = JSON.parse(String(fetchImpl.mock.calls[0]![1]?.body)) as Record<string, unknown>
     expect(body.continuity).toBe('session')
     expect(body.seal).toBe('held')

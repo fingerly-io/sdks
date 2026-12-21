@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { HttpTransport, TransportError } from '../src/transport.js'
+import { BACKEND_KEY_CODE, HttpTransport, TransportError } from '../src/transport.js'
+import { FingerlyClient } from '../src/client.js'
 import type { IdentifySubmission } from '../src/types.js'
 
 function submission(): IdentifySubmission {
@@ -336,7 +337,7 @@ describe('HttpTransport 409 request_in_progress, rate limiting, and bad answers'
     vi.useRealTimers()
   })
 
-  const ok = (body = '{"request_id":"request-ok","duplicate":true,"visitor_id":"v-1"}') =>
+  const ok = (body = '{"request_id":"request-ok","duplicate":true,"visitor":{"id":"v-1"}}') =>
     new Response(body, { status: 200, headers: { 'content-type': 'application/json' } })
   const limited = (retryAfter?: string) =>
     new Response('{"error":{"code":"rate_limited"}}', {
@@ -384,7 +385,7 @@ describe('HttpTransport 409 request_in_progress, rate limiting, and bad answers'
     await expect(pending).resolves.toMatchObject({
       request_id: 'request-ok',
       duplicate: true,
-      visitor_id: 'v-1',
+      visitor: { id: 'v-1' },
     })
 
     expect(calls).toHaveLength(2)
@@ -611,5 +612,42 @@ describe('credentials stay out of printed objects', () => {
     expect(JSON.stringify(transport)).toContain('[redacted]')
     expect(inspect(transport, { depth: 5, showHidden: true })).not.toContain('secretvalue')
     expect(Object.keys(transport).join()).not.toContain('apiKey')
+  })
+})
+
+describe('keys that belong on a server', () => {
+  it.each([
+    ['a secret key', 'fly_sk_development_abc123'],
+    ['a proxy key', 'fly_px_development_abc123'],
+    ['a management key', 'fly_mk_abc123'],
+    ['a secret key with spaces around it', '  fly_sk_live_abc123 '],
+  ])('refuses %s before anything is sent', (_name, apiKey) => {
+    const fetchImpl = vi.fn(async () => new Response('{}')) as unknown as typeof fetch
+    let failure: unknown
+    try {
+      new HttpTransport({ apiKey, endpoints: '/k7x2qm4a', fetchImpl })
+    } catch (error) {
+      failure = error
+    }
+    expect(failure).toBeInstanceOf(TransportError)
+    expect((failure as TransportError).code).toBe(BACKEND_KEY_CODE)
+    expect((failure as TransportError).message).toContain('fly_pk_')
+    expect((failure as TransportError).message).not.toContain('abc123')
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('refuses one in the client, which builds its transport from the key', () => {
+    expect(() => new FingerlyClient({ apiKey: 'fly_sk_development_abc123' })).toThrow(TransportError)
+  })
+
+  it('accepts a publishable key', () => {
+    expect(
+      () =>
+        new HttpTransport({
+          apiKey: 'fly_pk_development_abc123',
+          endpoints: '/k7x2qm4a',
+          fetchImpl: (async () => new Response('{}')) as typeof fetch,
+        }),
+    ).not.toThrow()
   })
 })

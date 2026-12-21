@@ -25,31 +25,33 @@ describe('isSuspicious is the server level, nothing else', () => {
 
 describe('identify() answers come from the server', () => {
   it.each([
-    ['a low score', { suspect_score: 3, suspect_level: 'low' }, 3, 'low', false],
-    ['a high score', { suspect_score: 90, suspect_level: 'high' }, 90, 'high', true],
-    ['a real zero', { suspect_score: 0, suspect_level: 'low' }, 0, 'low', false],
-    ['no score', {}, null, null, null],
-    ['explicit nulls', { suspect_score: null, suspect_level: null }, null, null, null],
-    ['a score with its level stripped', { suspect_score: 12 }, 12, null, null],
-    ['a level with its score stripped', { suspect_level: 'medium' }, null, 'medium', true],
-    ['a forged score', { suspect_score: 'high', suspect_level: 7 }, null, null, null],
-    ['a non-finite score', { suspect_score: Number.NaN, suspect_level: '' }, null, null, null],
-  ])('%s: absent stays null', async (_name, answer, score, level, suspicious) => {
-    const result = await clientAnswering(answer).identify()
+    ['a low score', { score: 3, level: 'low' }, { score: 3, level: 'low' }, false],
+    ['a high score', { score: 90, level: 'high' }, { score: 90, level: 'high' }, true],
+    ['a real zero', { score: 0, level: 'low' }, { score: 0, level: 'low' }, false],
+    ['a level this version does not know', { score: 95, level: 'critical' }, { score: 95, level: 'critical' }, null],
+    ['no risk', undefined, null, null],
+    ['an explicit null', null, null, null],
+    ['explicit null keys', { score: null, level: null }, null, null],
+    ['a score with its level stripped', { score: 12 }, null, null],
+    ['a level with its score stripped', { level: 'medium' }, null, null],
+    ['a forged score', { score: 'high', level: 7 }, null, null],
+    ['a non-finite score', { score: Number.NaN, level: 'low' }, null, null],
+    ['an empty level', { score: 4, level: '' }, null, null],
+    ['a risk that is not an object', 'high', null, null],
+  ])('%s: absent stays null', async (_name, risk, expected, suspicious) => {
+    const result = await clientAnswering(risk === undefined ? {} : { risk }).identify()
 
-    expect(result.suspectScore).toBe(score)
-    expect(result.suspectLevel).toBe(level)
-    expect(isSuspiciousLevel(result.suspectLevel)).toBe(suspicious)
+    expect(result.risk).toEqual(expected)
+    expect(isSuspiciousLevel(result.risk?.level)).toBe(suspicious)
   })
 
   it('never surfaces signal names, even if a proxy passes them through', async () => {
     const result = await clientAnswering({
-      suspect_score: 22,
-      suspect_level: 'medium',
+      risk: { score: 22, level: 'medium', threshold: 40 },
       triggers: [{ signal: 'automation', group: 'bot', weight: 9, confidence: 'high', reason: 'cdp-artifacts-1' }],
     }).identify()
 
-    expect(result.suspectLevel).toBe('medium')
+    expect(result.risk).toEqual({ score: 22, level: 'medium' })
     expect(result).not.toHaveProperty('triggers')
     expect(result).not.toHaveProperty('verdicts')
     expect(JSON.stringify({ ...result, report: undefined })).not.toContain('automation')
@@ -73,9 +75,9 @@ describe('identify() answers come from the server', () => {
   })
 
   it('reports nothing for an unscored answer rather than clean', async () => {
-    const result = await clientAnswering({ state: 'unavailable' }).identify()
-    expect(result.suspectScore).toBeNull()
-    expect(isSuspiciousLevel(result.suspectLevel)).toBeNull()
+    const result = await clientAnswering({ state: 'unavailable', risk: null }).identify()
+    expect(result.risk).toBeNull()
+    expect(isSuspiciousLevel(result.risk?.level)).toBeNull()
   })
 })
 

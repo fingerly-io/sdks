@@ -43,13 +43,10 @@ describe('FingerlyClient single-pass v3 collection', () => {
 
     const submit = vi.fn<Transport['submit']>(async () => ({
       request_id: 'request-1',
-      visitor_id: 'visitor-1',
-      visitor_is_new: true,
-      visitor_confidence: 0.94,
-      identifiable: true,
       state: 'enriched',
-      suspect_score: 7,
-      suspect_level: 'low',
+      duplicate: false,
+      visitor: { id: 'visitor-1', identifiable: true, is_new: true, confidence: 94 },
+      risk: { score: 7, level: 'low' },
     }))
     const transport: Transport = { submit }
 
@@ -66,7 +63,7 @@ describe('FingerlyClient single-pass v3 collection', () => {
     const sent = submit.mock.calls[0]![0]
     expect(sent).toMatchObject({
       v: 3,
-      sdk: { platform: 'web', version: '0.8.1' },
+      sdk: { platform: 'web', version: '1.0.0' },
       consent: 'granted',
       tag: 'checkout-1',
     })
@@ -80,16 +77,12 @@ describe('FingerlyClient single-pass v3 collection', () => {
     })
     expect(sent.signals.sources.storage_durability).toBeUndefined()
 
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       requestId: 'request-1',
-      visitorId: 'visitor-1',
-      visitorIsNew: true,
-      visitorConfidence: 0.94,
-      identifiable: true,
-      duplicate: false,
       state: 'enriched',
-      suspectScore: 7,
-      suspectLevel: 'low',
+      duplicate: false,
+      visitor: { id: 'visitor-1', identifiable: true, isNew: true, confidence: 94 },
+      risk: { score: 7, level: 'low' },
     })
     expect(result).not.toHaveProperty('deferred')
   })
@@ -105,7 +98,7 @@ describe('FingerlyClient single-pass v3 collection', () => {
       },
     ]
     const transport: Transport = {
-      submit: vi.fn(async () => ({ request_id: 'request-2', visitor_id: 'visitor-2', identifiable: true })),
+      submit: vi.fn(async () => ({ request_id: 'request-2', visitor: { id: 'visitor-2', identifiable: true } })),
     }
     const client = new FingerlyClient({ apiKey: 'public', consent: 'granted', sources, transport })
 
@@ -137,7 +130,7 @@ describe('FingerlyClient single-pass v3 collection', () => {
       },
     ]
     const transport: Transport = {
-      submit: vi.fn(async () => ({ request_id: 'request-3', visitor_id: 'visitor-3', identifiable: true })),
+      submit: vi.fn(async () => ({ request_id: 'request-3', visitor: { id: 'visitor-3', identifiable: true } })),
     }
 
     const off = new FingerlyClient({ apiKey: 'public', consent: 'granted', sources, transport })
@@ -181,13 +174,35 @@ describe('FingerlyClient single-pass v3 collection', () => {
     ).toThrow(TypeError)
   })
 
-  it('maps Option B unidentifiable visitor_id "" to visitorId "", visitorIsNew false, visitorConfidence 0', async () => {
+  it('names no visitor when the answer has no visitor ID, whatever else it says', async () => {
     const transport: Transport = {
       submit: vi.fn(async () => ({
-        request_id: 'request-opt-b',
+        request_id: 'request-unidentifiable',
+        state: 'enriched',
+        duplicate: false,
+        visitor: { id: null, identifiable: false, is_new: true, confidence: 80 },
+        risk: { score: 64, level: 'high' },
+      })),
+    }
+
+    const result = await new FingerlyClient({
+      apiKey: 'public',
+      consent: 'granted',
+      transport,
+      sources: [],
+    }).identify()
+
+    expect(result.visitor).toEqual({ id: null, identifiable: false, isNew: false, confidence: 0 })
+    expect(result.risk).toEqual({ score: 64, level: 'high' })
+  })
+
+  it('reads the flat answer of a server that sends a top-level visitor_id into the same result', async () => {
+    const transport: Transport = {
+      submit: vi.fn(async () => ({
+        request_id: 'request-flat',
         visitor_id: '',
         visitor_is_new: true,
-        visitor_confidence: 0.8,
+        visitor_confidence: 80,
         identifiable: false,
         state: 'enriched',
         suspect_score: 64,
@@ -202,26 +217,23 @@ describe('FingerlyClient single-pass v3 collection', () => {
       sources: [],
     }).identify()
 
-    expect(result.visitorId).toBe('')
-    expect(result.visitorIsNew).toBe(false)
-    expect(result.visitorConfidence).toBe(0)
-    expect(result.identifiable).toBe(false)
-    expect(result.suspectScore).toBe(64)
-    expect(result.suspectLevel).toBe('high')
+    expect(result).toEqual({
+      requestId: 'request-flat',
+      state: 'enriched',
+      duplicate: false,
+      visitor: { id: null, identifiable: false, isNew: false, confidence: 0 },
+      risk: { score: 64, level: 'high' },
+    })
   })
 
-  it('preserves replayed visitorId, suspectScore, and suspectLevel when duplicate is true', async () => {
+  it('keeps the replayed visitor and risk when duplicate is true', async () => {
     const transport: Transport = {
       submit: vi.fn(async () => ({
         request_id: 'request-orig',
-        duplicate: true,
-        visitor_id: 'visitor-replayed',
-        visitor_is_new: false,
-        visitor_confidence: 0.99,
-        identifiable: true,
         state: 'enriched',
-        suspect_score: 18,
-        suspect_level: 'medium',
+        duplicate: true,
+        visitor: { id: 'visitor-replayed', identifiable: true, is_new: false, confidence: 99 },
+        risk: { score: 18, level: 'medium' },
       })),
     }
 
@@ -232,15 +244,12 @@ describe('FingerlyClient single-pass v3 collection', () => {
       sources: [],
     }).identify()
 
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       requestId: 'request-orig',
+      state: 'enriched',
       duplicate: true,
-      visitorId: 'visitor-replayed',
-      visitorIsNew: false,
-      visitorConfidence: 0.99,
-      identifiable: true,
-      suspectScore: 18,
-      suspectLevel: 'medium',
+      visitor: { id: 'visitor-replayed', identifiable: true, isNew: false, confidence: 99 },
+      risk: { score: 18, level: 'medium' },
     })
   })
 })
@@ -250,8 +259,9 @@ describe('FingerlyClient unscored answers', () => {
     const transport: Transport = {
       submit: vi.fn(async () => ({
         request_id: 'request-1',
-        visitor_id: 'visitor-1',
         state: 'unavailable',
+        visitor: { id: 'visitor-1', identifiable: true, is_new: false, confidence: 90 },
+        risk: null,
         reason: 'ip-database-not-loaded',
       })),
     }
@@ -262,7 +272,7 @@ describe('FingerlyClient unscored answers', () => {
       sources: [{ id: 'a', stage: 'collect', run: () => 1 }],
     }).identify()
     expect(result.state).toBe('unavailable')
-    expect(result.suspectScore).toBeNull()
+    expect(result.risk).toBeNull()
     expect('reason' in result).toBe(false)
   })
 })
@@ -282,7 +292,7 @@ describe('reported version', () => {
     const { readFileSync } = await import('node:fs')
     const { SDK_VERSION } = await import('../src/version.js')
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    expect(pkg.version).toBe('0.8.1')
+    expect(pkg.version).toBe('1.0.0')
     expect(SDK_VERSION).toBe(pkg.version)
   })
 })

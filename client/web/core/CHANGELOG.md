@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0
+
+- `identify()` resolves with the grouped result: `requestId`, `state`,
+  `duplicate`, `visitor` (`id`, which is `null` when the visitor is not
+  identifiable, `identifiable`, `isNew`, `confidence`) and `risk` (`score` and
+  `level`, or `null` when unscored or hidden). `SubmitResponse` is the
+  server's grouped answer on the wire.
+- The transport refuses secret, proxy and management keys before anything is
+  sent (`BACKEND_KEY_CODE`). A backend uses a server SDK.
+- `Signal.InstrumentationDetected` and `Signal.Instrumentation` name the
+  instrumentation group and its signal.
+- From 1.0.0 the package follows semantic versioning.
+
 ## 0.8.1
 
 - No change. Released with the framework bindings, which export the named values.
