@@ -63,14 +63,10 @@ const { useIdentify } = await import('../src/useIdentify.js')
 
 const RESULT = {
   requestId: 'req_1',
-  visitorId: 'vis_1',
-  visitorIsNew: false,
-  visitorConfidence: 93,
-  identifiable: true,
+  state: 'enriched',
   duplicate: false,
-  state: 'scored',
-  suspectScore: 41,
-  suspectLevel: 'medium',
+  visitor: { id: 'vis_1', identifiable: true, isNew: false, confidence: 93 },
+  risk: { score: 41, level: 'medium' },
   report: { schema: 1, sources: {}, elapsed_ms: 29 },
 }
 
@@ -380,14 +376,12 @@ describe('useIdentify', () => {
       render(<FingerlyProvider apiKey="fly_pk_development_test" consent="granted">{element}</FingerlyProvider>)
     })
 
-    expect(latest().visitorId).toBe('vis_1')
-    expect(latest().visitorIsNew).toBe(false)
-    expect(latest().visitorConfidence).toBe(93)
-    expect(latest().identifiable).toBe(true)
+    expect(latest().visitor).toEqual({ id: 'vis_1', identifiable: true, isNew: false, confidence: 93 })
     expect(latest().duplicate).toBe(false)
-    expect(latest().state).toBe('scored')
-    expect(latest().suspectScore).toBe(41)
-    expect(latest().suspectLevel).toBe('medium')
+    expect(latest().state).toBe('enriched')
+    expect(latest().risk).toEqual({ score: 41, level: 'medium' })
+    expect(latest()).not.toHaveProperty('visitorId')
+    expect(latest()).not.toHaveProperty('suspectScore')
     expect(latest()).not.toHaveProperty('triggers')
     expect(latest()).not.toHaveProperty('verdicts')
     expect(latest()).not.toHaveProperty('reason')
@@ -399,8 +393,7 @@ describe('useIdentify', () => {
       state: 'unavailable',
       // As a custom transport might pass it on. The binding does not.
       reason: 'ip-database-not-loaded',
-      suspectScore: null,
-      suspectLevel: null,
+      risk: null,
     })
     const { latest, element } = probe(() => useIdentify({ immediate: true }))
 
@@ -412,16 +405,12 @@ describe('useIdentify', () => {
     expect(latest()).not.toHaveProperty('reason')
   })
 
-  it('reports an unscored Option B check with suspectScore null and visitorId ""', async () => {
+  it('reports an unscored, unidentifiable check with risk null and visitor.id null', async () => {
     identifyMock.mockResolvedValueOnce({
       ...RESULT,
-      requestId: 'req_opt_b',
-      visitorId: '',
-      visitorIsNew: false,
-      visitorConfidence: 0,
-      identifiable: false,
-      suspectScore: null,
-      suspectLevel: null,
+      requestId: 'req_unidentifiable',
+      visitor: { id: null, identifiable: false, isNew: false, confidence: 0 },
+      risk: null,
     })
     const { latest, element } = probe(() => useIdentify({ immediate: true }))
 
@@ -429,11 +418,9 @@ describe('useIdentify', () => {
       render(<FingerlyProvider apiKey="fly_pk_development_test" consent="granted">{element}</FingerlyProvider>)
     })
 
-    expect(latest().suspectScore).toBeNull()
-    expect(latest().suspectLevel).toBeNull()
-    expect(latest().visitorId).toBe('')
-    expect(latest().visitorIsNew).toBe(false)
-    expect(latest().identifiable).toBe(false)
+    expect(latest().risk).toBeNull()
+    expect(latest().visitor).toEqual({ id: null, identifiable: false, isNew: false, confidence: 0 })
+    expect(latest().isSuspicious).toBeNull()
   })
 
   it('shares one identification across every component that asks', async () => {
@@ -455,7 +442,7 @@ describe('useIdentify', () => {
     expect(identifyMock).toHaveBeenCalledTimes(1)
     expect(a.latest().requestId).toBe('req_1')
     expect(b.latest().requestId).toBe('req_1')
-    expect(c.latest().visitorId).toBe(a.latest().visitorId)
+    expect(c.latest().visitor).toEqual(a.latest().visitor)
     expect(c.latest()).not.toHaveProperty('report')
   })
 
@@ -614,7 +601,7 @@ describe('useIdentify', () => {
   })
 
   it('forwards incognitoDetection="extended" and shares one run across components', async () => {
-    identifyMock.mockResolvedValue({ ...RESULT, visitorId: '', visitorIsNew: false, identifiable: false })
+    identifyMock.mockResolvedValue({ ...RESULT, visitor: { id: null, identifiable: false, isNew: false, confidence: 0 } })
 
     const a = probe(() => useIdentify({ immediate: true }))
     const b = probe(() => useIdentify({ immediate: true }))
@@ -634,7 +621,7 @@ describe('useIdentify', () => {
 
     expect(identifyMock).toHaveBeenCalledTimes(1)
     expect(identifyMock).toHaveBeenCalledWith({ incognitoDetection: 'extended' })
-    expect(a.latest().visitorId).toBe('')
+    expect(a.latest().visitor?.id).toBeNull()
     expect(b.latest().identified).toBe(true)
   })
 
@@ -649,16 +636,16 @@ describe('useIdentify', () => {
     }
 
     it('is true for a medium or high server level', async () => {
-      expect((await withAnswer({ suspectLevel: 'high' }))().isSuspicious).toBe(true)
+      expect((await withAnswer({ risk: { score: 60, level: 'high' } }))().isSuspicious).toBe(true)
     })
 
     it('is false for a low server level', async () => {
-      const latest = await withAnswer({ suspectLevel: 'low' })
+      const latest = await withAnswer({ risk: { score: 2, level: 'low' } })
       expect(latest().isSuspicious).toBe(false)
     })
 
     it('is null when no server scored it, which is not a clean result', async () => {
-      expect((await withAnswer({ suspectLevel: null }))().isSuspicious).toBeNull()
+      expect((await withAnswer({ risk: null }))().isSuspicious).toBeNull()
     })
 
     it('is null before anything has been collected', () => {
@@ -675,9 +662,15 @@ describe('useIdentify', () => {
 // mapping them is exactly what is under test.
 const OLD_TRIGGER = { signal: 'automation', group: 'bot', weight: 9, confidence: 'high', reason: 'cdp-artifacts-1' }
 const PUBLIC_ANSWERS = [
-  ['a score', { suspect_score: 7, suspect_level: 'low' }, 7, 'low', false],
-  ['no score', {}, null, null, null],
-  ['a proxy passing signals through', { suspect_score: 22, suspect_level: 'medium', triggers: [OLD_TRIGGER] }, 22, 'medium', true],
+  ['a score', { risk: { score: 7, level: 'low' } }, { score: 7, level: 'low' }, false],
+  ['no score', { risk: null }, null, null],
+  ['a flat answer', { visitor_id: 'vis_flat', suspect_score: 7, suspect_level: 'low' }, { score: 7, level: 'low' }, false],
+  [
+    'a proxy passing signals through',
+    { risk: { score: 22, level: 'medium', threshold: 40 }, triggers: [OLD_TRIGGER] },
+    { score: 22, level: 'medium' },
+    true,
+  ],
 ] as const
 
 async function answering(answer: Record<string, unknown>) {
@@ -689,7 +682,7 @@ async function answering(answer: Record<string, unknown>) {
 }
 
 describe('a public response', () => {
-  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, score, level, suspicious) => {
+  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, risk, suspicious) => {
     await answering(answer)
     const { latest, element } = probe(() => useIdentify({ immediate: true }))
 
@@ -700,8 +693,7 @@ describe('a public response', () => {
 
     expect(latest().error).toBeNull()
     expect(latest().requestId).toBe('req_public')
-    expect(latest().suspectScore).toBe(score)
-    expect(latest().suspectLevel).toBe(level)
+    expect(latest().risk).toEqual(risk)
     expect(latest().isSuspicious).toBe(suspicious)
     expect(latest()).not.toHaveProperty('triggers')
     expect(latest()).not.toHaveProperty('verdicts')
@@ -742,8 +734,8 @@ describe('suspend', () => {
 
   it('suspends once, however many components read it', async () => {
     const Card = ({ name }: { name: string }) => {
-      const { suspectLevel } = useIdentify({ suspend: true })
-      return <span>{`${name}:${suspectLevel} `}</span>
+      const { risk } = useIdentify({ suspend: true })
+      return <span>{`${name}:${risk?.level} `}</span>
     }
 
     const { container } = await renderAsync(

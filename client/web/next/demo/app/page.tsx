@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react'
 
-import { FingerlyRequestId, useIdentify } from '@fingerly/next'
+import { FingerlyRequestId, SuspectLevel, useIdentify } from '@fingerly/next'
 import { submit } from './actions'
 
 const card = {
@@ -25,15 +25,15 @@ function Row({ label, value, hit = false }: { label: string; value: unknown; hit
 }
 
 function Score() {
-  const { suspectScore, suspectLevel } = useIdentify({ tag: 'next-demo' })
+  const { risk } = useIdentify({ tag: 'next-demo' })
 
   return (
     <div style={card}>
       <h3 style={{ fontSize: 11, margin: '0 0 8px', color: '#8b93a7', textTransform: 'uppercase' }}>
         result
       </h3>
-      <Row label="score" value={suspectScore ?? 'hidden'} />
-      <Row label="level" value={suspectLevel ?? 'hidden'} hit={suspectLevel === 'high'} />
+      <Row label="score" value={risk?.score ?? 'hidden'} />
+      <Row label="level" value={risk?.level ?? 'hidden'} hit={risk?.level === SuspectLevel.High} />
       <Row label="signals" value="read on your backend" />
     </div>
   )
@@ -52,8 +52,9 @@ export default function Page() {
           state
         </h3>
         <Row label="isReady" value={fingerly.isReady} />
-        <Row label="suspectScore" value={fingerly.suspectScore ?? 'hidden'} />
-        <Row label="suspectLevel" value={fingerly.suspectLevel ?? 'hidden'} hit={fingerly.suspectLevel === 'high'} />
+        <Row label="visitor.id" value={fingerly.visitor?.id ?? 'none'} />
+        <Row label="risk.score" value={fingerly.risk?.score ?? 'hidden'} />
+        <Row label="risk.level" value={fingerly.risk?.level ?? 'hidden'} hit={fingerly.risk?.level === SuspectLevel.High} />
         <Row label="requestId" value={fingerly.requestId ?? '— (submit: false)'} />
         <Row label="identified" value={String(fingerly.identified)} />
         <Row label="report" value="not kept in state (collect() to inspect)" />

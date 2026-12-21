@@ -169,20 +169,18 @@ describe('the runtime plugin', () => {
     expect(loadMock).toHaveBeenLastCalledWith({ apiKey: 'pk_runtime', consent: 'granted' })
   })
 
-  it('passes incognitoDetection through and preserves visitorId "" on Option B answers', async () => {
+  it('passes incognitoDetection through and keeps visitor.id null on unidentifiable answers', async () => {
     __setRuntimeConfig({
       fingerly: { apiKey: 'pk_runtime', incognitoDetection: 'extended' },
     })
     identifyMock.mockResolvedValue({
       ...RESULT,
-      requestId: 'req_opt_b',
-      visitorId: '',
-      visitorIsNew: false,
-      visitorConfidence: 0,
-      identifiable: false,
+      requestId: 'req_unidentifiable',
+      visitor: { id: null, identifiable: false, isNew: false, confidence: 0 },
+      risk: null,
     })
 
-    const { identify, visitorId, requestId, setConsent } = mountWithPlugin(() => ({
+    const { identify, visitor, requestId, setConsent } = mountWithPlugin(() => ({
       ...useIdentify(),
       setConsent: useFingerly().setConsent,
     }))
@@ -190,8 +188,8 @@ describe('the runtime plugin', () => {
     await identify()
 
     expect(identifyMock).toHaveBeenCalledWith({ incognitoDetection: 'extended' })
-    expect(requestId.value).toBe('req_opt_b')
-    expect(visitorId.value).toBe('')
+    expect(requestId.value).toBe('req_unidentifiable')
+    expect(visitor.value).toEqual({ id: null, identifiable: false, isNew: false, confidence: 0 })
   })
 
   it('shares one identification across the app, as the Vue plugin does', async () => {
@@ -257,9 +255,15 @@ describe('the runtime plugin', () => {
 // mapping them is exactly what is under test.
 const OLD_TRIGGER = { signal: 'automation', group: 'bot', weight: 9, confidence: 'high', reason: 'cdp-artifacts-1' }
 const PUBLIC_ANSWERS = [
-  ['a score', { suspect_score: 7, suspect_level: 'low' }, 7, 'low', false],
-  ['no score', {}, null, null, null],
-  ['a proxy passing signals through', { suspect_score: 22, suspect_level: 'medium', triggers: [OLD_TRIGGER] }, 22, 'medium', true],
+  ['a score', { risk: { score: 7, level: 'low' } }, { score: 7, level: 'low' }, false],
+  ['no score', { risk: null }, null, null],
+  ['a flat answer', { visitor_id: 'vis_flat', suspect_score: 7, suspect_level: 'low' }, { score: 7, level: 'low' }, false],
+  [
+    'a proxy passing signals through',
+    { risk: { score: 22, level: 'medium', threshold: 40 }, triggers: [OLD_TRIGGER] },
+    { score: 22, level: 'medium' },
+    true,
+  ],
 ] as const
 
 async function answering(answer: Record<string, unknown>) {
@@ -271,7 +275,7 @@ async function answering(answer: Record<string, unknown>) {
 }
 
 describe('a public response', () => {
-  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, score, level, suspicious) => {
+  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, risk, suspicious) => {
     await answering(answer)
     __setRuntimeConfig({ fingerly: { apiKey: 'pk_runtime' } })
 
@@ -281,8 +285,7 @@ describe('a public response', () => {
 
     expect(identify.error.value).toBeNull()
     expect(identify.requestId.value).toBe('req_public')
-    expect(identify.suspectScore.value).toBe(score)
-    expect(identify.suspectLevel.value).toBe(level)
+    expect(identify.risk.value).toEqual(risk)
     expect(identify.isSuspicious.value).toBe(suspicious)
     expect(identify).not.toHaveProperty('triggers')
     expect(identify).not.toHaveProperty('verdicts')

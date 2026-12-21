@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- Built on `@fingerly/react` 1.0.0: the state and `useIdentify()` expose
+  `visitor` and `risk` beside `requestId`, `state` and `duplicate`.
+- From 1.0.0 the package follows semantic versioning.
+
 ## 0.8.1
 
 - `ConsentState`, `Continuity`, `IncognitoDetection`, `AgentDetection`, `SuspectLevel` and

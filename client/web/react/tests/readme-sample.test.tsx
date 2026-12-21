@@ -3,7 +3,7 @@
  *
  * The sample must take its decision from the backend, using the `requestId`
  * that `await identify()` resolved with. A value read from the render the
- * handler was created in (`isSuspicious`, `suspectLevel`) is still the one from
+ * handler was created in (`isSuspicious`, `risk`) is still the one from
  * before the answer, so a sample that branched on it failed open on the first
  * submit. `load` and `fetch` are mocked; nothing is sent.
  */
@@ -34,14 +34,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const HIGH = {
   requestId: 'req_1',
-  visitorId: 'vis_1',
-  visitorIsNew: false,
-  visitorConfidence: 93,
-  identifiable: true,
+  state: 'enriched',
   duplicate: false,
-  state: 'scored',
-  suspectScore: 88,
-  suspectLevel: 'high',
+  visitor: { id: 'vis_1', identifiable: true, isNew: false, confidence: 93 },
+  risk: { score: 88, level: 'high' },
 }
 
 const WEB = join(import.meta.dirname, '..', '..')
@@ -155,12 +151,12 @@ describe('the web READMEs', () => {
     for (const { line, code } of codeBlocks(readme)) {
       code.split('\n').forEach((text, offset) => {
         if (
-          /\bif\s*\(.*\b(isSuspicious|suspectLevel|suspectScore)\b/.test(text) ||
-          /=\s*\(?\s*(this\.)?\w*\.?(suspectLevel|suspectScore)\b\s*(===|>=|>)/.test(text) ||
-          /suspicious\s*=\s*suspectLevel/.test(text)
+          /\bif\s*\(.*\b(isSuspicious|risk)\b/.test(text) ||
+          /=\s*\(?\s*[\w.?()]*\brisk\b[\w.?()]*\s*(===|>=|>)/.test(text) ||
+          /suspicious\s*=\s*[\w.?()]*risk/.test(text)
         ) {
-          // event.suspect_level on a backend is the intended place.
-          if (!/event\.suspect_level/.test(text)) offending.push(`${pkg}/README.md:${line + offset + 1}: ${text.trim()}`)
+          // event.risk on a backend is the intended place.
+          if (!/event\.risk/.test(text)) offending.push(`${pkg}/README.md:${line + offset + 1}: ${text.trim()}`)
         }
       })
     }
@@ -171,12 +167,13 @@ describe('the web READMEs', () => {
     const readme = readFileSync(join(WEB, pkg, 'README.md'), 'utf8')
     expect(readme).toContain('https://docs.fingerly.io/docs/server-side-verification')
     expect(readme).toMatch(/untrusted/)
-    expect(readme).toContain('event.ip_network')
+    expect(readme).toContain('event.network?.ip_network')
     expect(readme).toContain('event.occurred_at')
     expect(readme).toContain('event.tag !== expectedTag')
     // Another network is a step-up, not a refusal; an unscored or
     // unidentifiable event is refused.
-    expect(readme).toContain("inNetwork(clientIp, event.ip_network)) return 'challenge'")
-    expect(readme).toContain("if (!event.identifiable || event.suspect_score === null) return 'refuse'")
+    expect(readme).toContain("if (!network || !inNetwork(clientIp, network)) return 'challenge'")
+    expect(readme).toContain("if (!event.visitor.identifiable || event.risk === null) return 'refuse'")
+    expect(readme).toContain('event.risk.level === SuspectLevel.High')
   })
 })

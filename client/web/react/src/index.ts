@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * @fingerly/react - React bindings for the Fingerly SDK (`0.8.1`, single-pass `v: 3`).
+ * @fingerly/react - React bindings for the Fingerly SDK (`1.0.0`, single-pass `v: 3`).
  */
 
 export { FingerlyContext, FingerlyProvider } from './context.js'
@@ -21,6 +21,8 @@ export type {
   CollectOptions,
   IdentifyOptions,
   IdentifyResult,
+  IdentifyRisk,
+  IdentifyVisitor,
   IntegrityReport,
   Lie,
   SignalOutcome,

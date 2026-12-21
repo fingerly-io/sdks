@@ -59,29 +59,17 @@ export function useIdentify(options: UseIdentifyOptions = {}): Fingerly {
     get requestId() {
       return fingerly.requestId
     },
-    get visitorId() {
-      return fingerly.visitorId
-    },
-    get visitorIsNew() {
-      return fingerly.visitorIsNew
-    },
-    get visitorConfidence() {
-      return fingerly.visitorConfidence
-    },
-    get identifiable() {
-      return fingerly.identifiable
+    get state() {
+      return fingerly.state
     },
     get duplicate() {
       return fingerly.duplicate
     },
-    get state() {
-      return fingerly.state
+    get visitor() {
+      return fingerly.visitor
     },
-    get suspectScore() {
-      return fingerly.suspectScore
-    },
-    get suspectLevel() {
-      return fingerly.suspectLevel
+    get risk() {
+      return fingerly.risk
     },
     get identified() {
       return fingerly.identified

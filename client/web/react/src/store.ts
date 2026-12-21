@@ -9,8 +9,9 @@ import {
   type Continuity,
   type FingerlyClient,
   type IdentifyResult,
+  type IdentifyRisk,
+  type IdentifyVisitor,
   type IncognitoDetection,
-  type SuspectLevel,
 } from '@fingerly/web-js'
 
 /**
@@ -31,7 +32,7 @@ export function withoutReport<T extends object>(result: T): Omit<T, 'report'> {
 
 /** Options for [[createFingerlyStore]] and for `<FingerlyProvider>`. */
 export interface FingerlyReactOptions {
-  /** The SDK key from the dashboard. A public key is safe in a page. */
+  /** The publishable SDK key (`fly_pk_`) from the dashboard. It is safe in a page. */
   apiKey: string
   /** API route version. Defaults to v1. */
   apiVersion?: string
@@ -67,18 +68,19 @@ export interface FingerlyReactOptions {
 /** The result of the page's one identification, as components see it. */
 export interface FingerlyState {
   requestId: string | null
-  /**
-   * `null` before an identification has completed; afterwards `result.visitorId`
-   * (`""` when `identifiable === false` under Option B).
-   */
-  visitorId: string | null
-  visitorIsNew: boolean
-  visitorConfidence: number
-  identifiable: boolean
-  duplicate: boolean
   state: string | null
-  suspectScore: number | null
-  suspectLevel: SuspectLevel | null
+  duplicate: boolean
+  /**
+   * `null` before an identification has completed; afterwards
+   * `result.visitor`, whose `id` is `null` when the visitor is not
+   * identifiable.
+   */
+  visitor: IdentifyVisitor | null
+  /**
+   * `null` before an identification has completed, and when the event is
+   * unscored or the SDK key hides the score.
+   */
+  risk: IdentifyRisk | null
   /** True once an identification has succeeded. */
   identified: boolean
   error: Error | null
@@ -88,14 +90,10 @@ export interface FingerlyState {
 
 const INITIAL: FingerlyState = Object.freeze({
   requestId: null,
-  visitorId: null,
-  visitorIsNew: false,
-  visitorConfidence: 0,
-  identifiable: false,
-  duplicate: false,
   state: null,
-  suspectScore: null,
-  suspectLevel: null,
+  duplicate: false,
+  visitor: null,
+  risk: null,
   identified: false,
   error: null,
   isLoading: false,
@@ -238,14 +236,10 @@ export function createFingerlyStore(options: FingerlyReactOptions): FingerlyStor
         const result = withoutReport(full)
         setState({
           requestId: result.requestId === '' ? null : result.requestId,
-          visitorId: result.visitorId,
-          visitorIsNew: result.visitorIsNew,
-          visitorConfidence: result.visitorConfidence,
-          identifiable: result.identifiable,
-          duplicate: result.duplicate ?? false,
           state: result.state === '' ? null : result.state,
-          suspectScore: result.suspectScore ?? null,
-          suspectLevel: result.suspectLevel ?? null,
+          duplicate: result.duplicate,
+          visitor: result.visitor,
+          risk: result.risk,
           identified: true,
         })
         held = undefined

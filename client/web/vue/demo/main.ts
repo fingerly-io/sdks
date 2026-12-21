@@ -16,7 +16,7 @@
 
 import { createApp, defineComponent, h } from 'vue'
 
-import { createFingerly, useIdentify } from '../src/index.js'
+import { createFingerly, SuspectLevel, useIdentify } from '../src/index.js'
 
 const row = (label: string, value: unknown, className = '') =>
   h('div', { class: `row ${className}` }, [
@@ -27,12 +27,12 @@ const row = (label: string, value: unknown, className = '') =>
 /** The score and level again, to show a second reader of the same identification. */
 const ScoreCard = defineComponent({
   setup() {
-    const { suspectScore, suspectLevel } = useIdentify({ tag: () => 'vue-demo' })
+    const { risk } = useIdentify({ tag: () => 'vue-demo' })
     return () =>
       h('div', { class: 'card' }, [
         h('h3', 'result'),
-        row('score', suspectScore.value ?? 'hidden'),
-        row('level', suspectLevel.value ?? 'hidden', suspectLevel.value === 'high' ? 'hit' : ''),
+        row('score', risk.value?.score ?? 'hidden'),
+        row('level', risk.value?.level ?? 'hidden', risk.value?.level === SuspectLevel.High ? 'hit' : ''),
         row('signals', 'read on your backend'),
       ])
   },
@@ -42,7 +42,7 @@ const App = defineComponent({
   setup() {
     // `immediate` in the root only - the plugin shares one result, so the card
     // below reads this same submission.
-    const { identify, refresh, requestId, identified, suspectScore, suspectLevel, isLoading, isReady, error } =
+    const { identify, refresh, requestId, identified, visitor, risk, isLoading, isReady, error } =
       useIdentify({ immediate: true, tag: () => 'vue-demo' })
 
     return () =>
@@ -58,8 +58,9 @@ const App = defineComponent({
           h('h3', 'state'),
           row('isLoading', isLoading.value),
           row('isReady', isReady.value),
-          row('suspectScore', suspectScore.value ?? 'hidden'),
-          row('suspectLevel', suspectLevel.value ?? 'hidden', suspectLevel.value === 'high' ? 'hit' : ''),
+          row('visitor.id', visitor.value?.id ?? 'none'),
+          row('risk.score', risk.value?.score ?? 'hidden'),
+          row('risk.level', risk.value?.level ?? 'hidden', risk.value?.level === SuspectLevel.High ? 'hit' : ''),
           row('requestId', requestId.value ?? '— (submit: false)'),
           row('identified', identified.value),
           row('report', 'not kept in state (collect() to inspect)'),

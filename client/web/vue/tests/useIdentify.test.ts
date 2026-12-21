@@ -59,14 +59,10 @@ const { useIdentify } = await import('../src/useIdentify.js')
 
 const RESULT = {
   requestId: 'req_1',
-  visitorId: 'vis_1',
-  visitorIsNew: false,
-  visitorConfidence: 93,
-  identifiable: true,
+  visitor: { id: 'vis_1', identifiable: true, isNew: false, confidence: 93 },
   duplicate: false,
-  state: 'scored',
-  suspectScore: 41,
-  suspectLevel: 'medium',
+  state: 'enriched',
+  risk: { score: 41, level: 'medium' },
   report: { schema: 1, sources: {}, elapsed_ms: 29 },
 }
 
@@ -230,8 +226,8 @@ describe('createFingerly', () => {
     const app = createApp(
       defineComponent({
         async mounted() {
-          const { suspectLevel } = await this.$fingerly.identify()
-          level = suspectLevel
+          const { risk } = await this.$fingerly.identify()
+          level = risk?.level
         },
         render: () => h('div'),
       }),
@@ -243,7 +239,7 @@ describe('createFingerly', () => {
   })
 
   it('shares one identification even when requestId is empty and forwards incognitoDetection', async () => {
-    identifyMock.mockResolvedValue({ ...RESULT, requestId: '', visitorId: '', identifiable: false })
+    identifyMock.mockResolvedValue({ ...RESULT, requestId: '', visitor: { id: null, identifiable: false, isNew: false, confidence: 0 } })
 
     const plugin = createFingerly({
       apiKey: 'fly_pk_development_test',
@@ -261,13 +257,11 @@ describe('createFingerly', () => {
     expect(identifyMock).toHaveBeenCalledWith({ incognitoDetection: 'extended' })
   })
 
-  it('exposes visitorId "" on Option B unidentifiable answers and null requestId when empty', async () => {
+  it('exposes visitor.id null on unidentifiable answers and null requestId when empty', async () => {
     identifyMock.mockResolvedValueOnce({
       ...RESULT,
       requestId: '',
-      visitorId: '',
-      visitorIsNew: false,
-      identifiable: false,
+      visitor: { id: null, identifiable: false, isNew: false, confidence: 0 },
     })
 
     const { result } = withSetup(
@@ -277,7 +271,7 @@ describe('createFingerly', () => {
     await result.identify()
 
     expect(result.requestId.value).toBeNull()
-    expect(result.visitorId.value).toBe('')
+    expect(result.visitor.value?.id).toBeNull()
     expect(result.identified.value).toBe(true)
     expect(result).not.toHaveProperty('report')
   })
@@ -366,14 +360,12 @@ describe('useIdentify', () => {
 
     await result.identify()
 
-    expect(result.visitorId.value).toBe('vis_1')
-    expect(result.visitorIsNew.value).toBe(false)
-    expect(result.visitorConfidence.value).toBe(93)
-    expect(result.identifiable.value).toBe(true)
+    expect(result.visitor.value).toEqual({ id: 'vis_1', identifiable: true, isNew: false, confidence: 93 })
     expect(result.duplicate.value).toBe(false)
-    expect(result.state.value).toBe('scored')
-    expect(result.suspectScore.value).toBe(41)
-    expect(result.suspectLevel.value).toBe('medium')
+    expect(result.state.value).toBe('enriched')
+    expect(result.risk.value).toEqual({ score: 41, level: 'medium' })
+    expect(result).not.toHaveProperty('visitorId')
+    expect(result).not.toHaveProperty('suspectScore')
     expect(result).not.toHaveProperty('triggers')
     expect(result).not.toHaveProperty('verdicts')
     expect(result).not.toHaveProperty('reason')
@@ -385,8 +377,7 @@ describe('useIdentify', () => {
       state: 'unavailable',
       // As a custom transport might pass it on. The binding does not.
       reason: 'ip-database-not-loaded',
-      suspectScore: null,
-      suspectLevel: null,
+      risk: null,
     })
     const { result } = withSetup(() => useIdentify(), createFingerly({ apiKey: 'fly_pk_development_test', consent: 'granted' }))
 
@@ -396,24 +387,20 @@ describe('useIdentify', () => {
     expect(result).not.toHaveProperty('reason')
   })
 
-  it('reports an unscored Option B check as null scores and visitorId ""', async () => {
+  it('reports an unscored, unidentifiable check as risk null and visitor.id null', async () => {
     identifyMock.mockResolvedValueOnce({
       ...RESULT,
-      requestId: 'req_opt_b',
-      visitorId: '',
-      visitorIsNew: false,
-      identifiable: false,
-      suspectScore: null,
-      suspectLevel: null,
+      requestId: 'req_unidentifiable',
+      visitor: { id: null, identifiable: false, isNew: false, confidence: 0 },
+      risk: null,
     })
     const { result } = withSetup(() => useIdentify(), createFingerly({ apiKey: 'fly_pk_development_test', consent: 'granted' }))
 
     await result.identify()
 
-    expect(result.suspectScore.value).toBeNull()
-    expect(result.suspectLevel.value).toBeNull()
-    expect(result.visitorId.value).toBe('')
-    expect(result.identifiable.value).toBe(false)
+    expect(result.risk.value).toBeNull()
+    expect(result.visitor.value).toEqual({ id: null, identifiable: false, isNew: false, confidence: 0 })
+    expect(result.isSuspicious.value).toBeNull()
   })
 
   it('starts a fresh one on refresh()', async () => {
@@ -554,7 +541,7 @@ describe('useIdentify', () => {
     })
 
     it('is false for a low server level', async () => {
-      identifyMock.mockResolvedValueOnce({ ...RESULT, suspectLevel: 'low' })
+      identifyMock.mockResolvedValueOnce({ ...RESULT, risk: { score: 2, level: 'low' } })
 
       const { result } = withSetup(() => useIdentify(), createFingerly({ apiKey: 'fly_pk_development_test', consent: 'granted' }))
       await result.identify()
@@ -563,7 +550,7 @@ describe('useIdentify', () => {
     })
 
     it('is null when no server scored it, which is not a clean result', async () => {
-      identifyMock.mockResolvedValueOnce({ ...RESULT, suspectLevel: null })
+      identifyMock.mockResolvedValueOnce({ ...RESULT, risk: null })
 
       const { result } = withSetup(() => useIdentify(), createFingerly({ apiKey: 'fly_pk_development_test', consent: 'granted' }))
       await result.identify()
@@ -582,9 +569,15 @@ describe('useIdentify', () => {
 // mapping them is exactly what is under test.
 const OLD_TRIGGER = { signal: 'automation', group: 'bot', weight: 9, confidence: 'high', reason: 'cdp-artifacts-1' }
 const PUBLIC_ANSWERS = [
-  ['a score', { suspect_score: 7, suspect_level: 'low' }, 7, 'low', false],
-  ['no score', {}, null, null, null],
-  ['a proxy passing signals through', { suspect_score: 22, suspect_level: 'medium', triggers: [OLD_TRIGGER] }, 22, 'medium', true],
+  ['a score', { risk: { score: 7, level: 'low' } }, { score: 7, level: 'low' }, false],
+  ['no score', { risk: null }, null, null],
+  ['a flat answer', { visitor_id: 'vis_flat', suspect_score: 7, suspect_level: 'low' }, { score: 7, level: 'low' }, false],
+  [
+    'a proxy passing signals through',
+    { risk: { score: 22, level: 'medium', threshold: 40 }, triggers: [OLD_TRIGGER] },
+    { score: 22, level: 'medium' },
+    true,
+  ],
 ] as const
 
 async function answering(answer: Record<string, unknown>) {
@@ -596,7 +589,7 @@ async function answering(answer: Record<string, unknown>) {
 }
 
 describe('a public response', () => {
-  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, score, level, suspicious) => {
+  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, risk, suspicious) => {
     await answering(answer)
     const plugin = createFingerly({ apiKey: 'fly_pk_development_test', consent: 'granted' })
     const identifier = withSetup(() => useIdentify(), plugin).result
@@ -605,8 +598,7 @@ describe('a public response', () => {
 
     expect(identifier.error.value).toBeNull()
     expect(identifier.requestId.value).toBe('req_public')
-    expect(identifier.suspectScore.value).toBe(score)
-    expect(identifier.suspectLevel.value).toBe(level)
+    expect(identifier.risk.value).toEqual(risk)
     expect(identifier.isSuspicious.value).toBe(suspicious)
     expect(identifier).not.toHaveProperty('triggers')
     expect(identifier).not.toHaveProperty('verdicts')

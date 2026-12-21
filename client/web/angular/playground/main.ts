@@ -23,7 +23,7 @@ import '@angular/compiler'
 import { Component } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 
-import { injectIdentify, provideFingerly } from '../src/index.js'
+import { injectIdentify, provideFingerly, SuspectLevel } from '../src/index.js'
 
 @Component({
   selector: 'fingerly-playground',
@@ -41,12 +41,16 @@ import { injectIdentify, provideFingerly } from '../src/index.js'
     <div class="card">
       <h3>state</h3>
       <div class="row">
-        <span class="k">suspectScore</span>
-        <span class="v">{{ fingerly.suspectScore() ?? 'hidden' }}</span>
+        <span class="k">visitor.id</span>
+        <span class="v">{{ fingerly.visitor()?.id ?? 'none' }}</span>
       </div>
       <div class="row">
-        <span class="k">suspectLevel</span>
-        <span class="v" [class.hit]="fingerly.suspectLevel() === 'high'">{{ fingerly.suspectLevel() ?? 'hidden' }}</span>
+        <span class="k">risk.score</span>
+        <span class="v">{{ fingerly.risk()?.score ?? 'hidden' }}</span>
+      </div>
+      <div class="row">
+        <span class="k">risk.level</span>
+        <span class="v" [class.hit]="fingerly.risk()?.level === high">{{ fingerly.risk()?.level ?? 'hidden' }}</span>
       </div>
       <div class="row">
         <span class="k">requestId</span>
@@ -70,8 +74,8 @@ import { injectIdentify, provideFingerly } from '../src/index.js'
     <div class="grid">
       <div class="card">
         <h3>result</h3>
-        <div class="row"><span class="k">score</span><span class="v">{{ fingerly.suspectScore() ?? 'hidden' }}</span></div>
-        <div class="row"><span class="k">level</span><span class="v">{{ fingerly.suspectLevel() ?? 'hidden' }}</span></div>
+        <div class="row"><span class="k">score</span><span class="v">{{ fingerly.risk()?.score ?? 'hidden' }}</span></div>
+        <div class="row"><span class="k">level</span><span class="v">{{ fingerly.risk()?.level ?? 'hidden' }}</span></div>
         <div class="row"><span class="k">signals</span><span class="v">read on your backend</span></div>
       </div>
     </div>
@@ -79,6 +83,7 @@ import { injectIdentify, provideFingerly } from '../src/index.js'
 })
 export class Playground {
   readonly fingerly = injectIdentify({ immediate: true, tag: 'angular-playground' })
+  readonly high = SuspectLevel.High
 
   refresh(): void {
     void this.fingerly.refresh().catch(() => undefined)

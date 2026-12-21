@@ -1,5 +1,5 @@
 /**
- * The Vue plugin, and the state every composable shares (`0.8.1`, single-pass `v: 3`).
+ * The Vue plugin, and the state every composable shares (`1.0.0`, single-pass `v: 3`).
  */
 
 import {
@@ -9,8 +9,9 @@ import {
   type Continuity,
   type FingerlyClient,
   type IdentifyResult,
+  type IdentifyRisk,
+  type IdentifyVisitor,
   type IncognitoDetection,
-  type SuspectLevel,
 } from '@fingerly/web-js'
 import {
   readonly,
@@ -74,18 +75,19 @@ export interface FingerlyVueOptions {
 /** The shared, reactive result of the app's one identification. */
 export interface FingerlyState {
   requestId: ShallowRef<string | null>
-  /**
-   * `null` before an identification has completed; afterwards `result.visitorId`
-   * (`""` when `identifiable === false` under Option B).
-   */
-  visitorId: ShallowRef<string | null>
-  visitorIsNew: ShallowRef<boolean>
-  visitorConfidence: ShallowRef<number>
-  identifiable: ShallowRef<boolean>
-  duplicate: ShallowRef<boolean>
   state: ShallowRef<string | null>
-  suspectScore: ShallowRef<number | null>
-  suspectLevel: ShallowRef<SuspectLevel | null>
+  duplicate: ShallowRef<boolean>
+  /**
+   * `null` before an identification has completed; afterwards
+   * `result.visitor`, whose `id` is `null` when the visitor is not
+   * identifiable.
+   */
+  visitor: ShallowRef<IdentifyVisitor | null>
+  /**
+   * `null` before an identification has completed, and when the event is
+   * unscored or the SDK key hides the score.
+   */
+  risk: ShallowRef<IdentifyRisk | null>
   /** True once an identification has succeeded. */
   identified: ShallowRef<boolean>
   error: ShallowRef<Error | null>
@@ -139,14 +141,10 @@ export class FingerlyServerError extends Error {
 function createState(consent: ConsentState): FingerlyState {
   return {
     requestId: shallowRef<string | null>(null),
-    visitorId: shallowRef<string | null>(null),
-    visitorIsNew: shallowRef(false),
-    visitorConfidence: shallowRef(0),
-    identifiable: shallowRef(false),
-    duplicate: shallowRef(false),
     state: shallowRef<string | null>(null),
-    suspectScore: shallowRef<number | null>(null),
-    suspectLevel: shallowRef<SuspectLevel | null>(null),
+    duplicate: shallowRef(false),
+    visitor: shallowRef<IdentifyVisitor | null>(null),
+    risk: shallowRef<IdentifyRisk | null>(null),
     identified: shallowRef(false),
     error: shallowRef<Error | null>(null),
     isLoading: ref(false),
@@ -242,14 +240,10 @@ export function createFingerly(options: FingerlyVueOptions): Plugin {
       .then((full) => {
         const result = withoutReport(full)
         state.requestId.value = result.requestId === '' ? null : result.requestId
-        state.visitorId.value = result.visitorId
-        state.visitorIsNew.value = result.visitorIsNew
-        state.visitorConfidence.value = result.visitorConfidence
-        state.identifiable.value = result.identifiable
-        state.duplicate.value = result.duplicate ?? false
         state.state.value = result.state === '' ? null : result.state
-        state.suspectScore.value = result.suspectScore ?? null
-        state.suspectLevel.value = result.suspectLevel ?? null
+        state.duplicate.value = result.duplicate
+        state.visitor.value = result.visitor
+        state.risk.value = result.risk
         state.identified.value = true
         completed = result
         held = undefined
@@ -286,14 +280,10 @@ export function createFingerly(options: FingerlyVueOptions): Plugin {
 /** Readonly views of the shared state, for returning from composables. */
 export type ReadonlyState = {
   requestId: Readonly<ShallowRef<string | null>>
-  visitorId: Readonly<ShallowRef<string | null>>
-  visitorIsNew: Readonly<ShallowRef<boolean>>
-  visitorConfidence: Readonly<ShallowRef<number>>
-  identifiable: Readonly<ShallowRef<boolean>>
-  duplicate: Readonly<ShallowRef<boolean>>
   state: Readonly<ShallowRef<string | null>>
-  suspectScore: Readonly<ShallowRef<number | null>>
-  suspectLevel: Readonly<ShallowRef<SuspectLevel | null>>
+  duplicate: Readonly<ShallowRef<boolean>>
+  visitor: Readonly<ShallowRef<Readonly<IdentifyVisitor> | null>>
+  risk: Readonly<ShallowRef<Readonly<IdentifyRisk> | null>>
   identified: Readonly<ShallowRef<boolean>>
   error: Readonly<ShallowRef<Error | null>>
   isLoading: Readonly<Ref<boolean>>
@@ -303,14 +293,10 @@ export type ReadonlyState = {
 export function toReadonly(state: FingerlyState): ReadonlyState {
   return {
     requestId: readonly(state.requestId),
-    visitorId: readonly(state.visitorId),
-    visitorIsNew: readonly(state.visitorIsNew),
-    visitorConfidence: readonly(state.visitorConfidence),
-    identifiable: readonly(state.identifiable),
-    duplicate: readonly(state.duplicate),
     state: readonly(state.state),
-    suspectScore: readonly(state.suspectScore),
-    suspectLevel: readonly(state.suspectLevel),
+    duplicate: readonly(state.duplicate),
+    visitor: readonly(state.visitor),
+    risk: readonly(state.risk),
     identified: readonly(state.identified),
     error: readonly(state.error) as ReadonlyState['error'],
     isLoading: readonly(state.isLoading),

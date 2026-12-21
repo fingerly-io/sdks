@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- Built on `@fingerly/vue` 1.0.0: the shared state and `useIdentify()` expose
+  `visitor` and `risk` beside `requestId`, `state` and `duplicate`.
+- From 1.0.0 the package follows semantic versioning.
+
 ## 0.8.1
 
 - No change. Released with the framework bindings, which export the named values.

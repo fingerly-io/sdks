@@ -93,7 +93,7 @@ export function useIdentify(options: UseIdentifyOptions = {}): UseIdentifyReturn
   return {
     ...state,
     isReady: computed(() => state.identified.value || state.error.value !== null),
-    isSuspicious: computed(() => isSuspiciousLevel(state.suspectLevel.value)),
+    isSuspicious: computed(() => isSuspiciousLevel(state.risk.value?.level)),
     identify,
     refresh,
   }

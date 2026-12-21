@@ -370,9 +370,15 @@ describe('FingerlyRequestId', () => {
 // mapping them is exactly what is under test.
 const OLD_TRIGGER = { signal: 'automation', group: 'bot', weight: 9, confidence: 'high', reason: 'cdp-artifacts-1' }
 const PUBLIC_ANSWERS = [
-  ['a score', { suspect_score: 7, suspect_level: 'low' }, 7, 'low', false],
-  ['no score', {}, null, null, null],
-  ['a proxy passing signals through', { suspect_score: 22, suspect_level: 'medium', triggers: [OLD_TRIGGER] }, 22, 'medium', true],
+  ['a score', { risk: { score: 7, level: 'low' } }, { score: 7, level: 'low' }, false],
+  ['no score', { risk: null }, null, null],
+  ['a flat answer', { visitor_id: 'vis_flat', suspect_score: 7, suspect_level: 'low' }, { score: 7, level: 'low' }, false],
+  [
+    'a proxy passing signals through',
+    { risk: { score: 22, level: 'medium', threshold: 40 }, triggers: [OLD_TRIGGER] },
+    { score: 22, level: 'medium' },
+    true,
+  ],
 ] as const
 
 async function answering(answer: Record<string, unknown>) {
@@ -384,7 +390,7 @@ async function answering(answer: Record<string, unknown>) {
 }
 
 describe('a public response', () => {
-  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, score, level, suspicious) => {
+  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, risk, suspicious) => {
     await answering(answer)
     environment.NEXT_PUBLIC_FINGERLY_API_KEY = 'pk_from_env'
     let seen!: { identify: ReturnType<typeof useIdentify> }
@@ -400,15 +406,18 @@ describe('a public response', () => {
 
     expect(seen.identify.error).toBeNull()
     expect(seen.identify.requestId).toBe('req_public')
-    expect(seen.identify.suspectScore).toBe(score)
-    expect(seen.identify.suspectLevel).toBe(level)
+    expect(seen.identify.risk).toEqual(risk)
     expect(seen.identify.isSuspicious).toBe(suspicious)
     expect(seen.identify).not.toHaveProperty('triggers')
     expect(seen.identify).not.toHaveProperty('verdicts')
   })
 
-  it('forwards incognitoDetection and exposes visitorId "" on Option B unidentifiable answers', async () => {
-    await answering({ visitor_id: '', identifiable: false, suspect_score: 40, suspect_level: 'high' })
+  it('forwards incognitoDetection and exposes visitor.id null on unidentifiable answers', async () => {
+    await answering({
+      state: 'enriched',
+      visitor: { id: null, identifiable: false, is_new: false, confidence: 0 },
+      risk: { score: 40, level: 'high' },
+    })
     environment.NEXT_PUBLIC_FINGERLY_API_KEY = 'pk_from_env'
     let seen!: ReturnType<typeof useIdentify>
     const Probe = () => {
@@ -430,9 +439,7 @@ describe('a public response', () => {
       consent: 'granted',
       incognitoDetection: 'extended',
     })
-    expect(seen.visitorId).toBe('')
-    expect(seen.visitorIsNew).toBe(false)
-    expect(seen.identifiable).toBe(false)
-    expect(seen.suspectLevel).toBe('high')
+    expect(seen.visitor).toEqual({ id: null, identifiable: false, isNew: false, confidence: 0 })
+    expect(seen.risk).toEqual({ score: 40, level: 'high' })
   })
 })

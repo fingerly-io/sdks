@@ -29,7 +29,7 @@ protect signups, logins and payments from fraud and abuse.
 > **Not for apps.** This binding runs the browser SDK, which collects nothing
 > that identifies the device inside an app's web view (`WKWebView`, Android
 > `WebView`, Capacitor, Cordova, Ionic, React Native WebView, Flutter WebView,
-> Electron) and answers there with an empty `visitorId`. Use the Fingerly iOS or
+> Electron) and answers there with no visitor (`visitor.id` is `null`). Use the Fingerly iOS or
 > Android SDK, or the React Native, Flutter or Lynx bridge, in an app; see
 > section 3.3 of the
 > [privacy notes](https://github.com/fingerly-io/sdks/blob/main/docs/privacy.md).
@@ -94,13 +94,13 @@ protect signups, logins and payments from fraud and abuse.
 
 `identify()` runs one collection pass (a 350 ms budget by default) and submits
 once, in a single round trip to `POST /api/v1/ingest`, resolving with the
-server's answer: `requestId`, `visitorId`, `identifiable`, and `suspectScore`
-and `suspectLevel` unless the key hides them. Each report carries a single-use
+server's answer: `requestId`, `visitor` (`id`, `identifiable`, `isNew`,
+`confidence`), and `risk` (`score` and `level`) unless the key hides it. Each report carries a single-use
 freshness ticket held in memory only; when none is held, the ticket request
 runs in parallel with collection and never holds up or fails `identify()`.
 
-`visitorId.value` is `""` (and `visitorIsNew.value` is `false`) whenever
-`identifiable.value` is `false`, inside an app's web view, or when the server
+`visitor.value.id` is `null` (and `visitor.value.isNew` is `false`) whenever
+`visitor.value.identifiable` is `false`, inside an app's web view, or when the server
 declines to name a high-risk visitor it has not seen before. To inspect the raw
 `SignalReport` locally without submitting anything, call
 `(await useFingerly().client()).collect()`.
@@ -109,7 +109,7 @@ declines to name a high-risk visitor it has not seen before. To inspect the raw
 unchanged. Their full surface is in that
 [package's README](https://github.com/fingerly-io/sdks/tree/main/client/web/vue#readme):
 `immediate`, `refresh`, `incognitoDetection`, a correlation `tag`, and reading
-`suspectLevel` and `isSuspicious`, which is `null`, not `false`, when the level
+`risk` and `isSuspicious`, which is `null`, not `false`, when the level
 is absent.
 
 ## Contents
@@ -139,7 +139,7 @@ event with the secret key and run the checks described in
 ```ts
 // server/api/checkout.post.ts
 import { BlockList } from 'node:net'
-import { Fingerly, FingerlyAPIError } from '@fingerly/node'
+import { Fingerly, FingerlyAPIError, SuspectLevel } from '@fingerly/node'
 import { getRequestIP, readBody } from 'h3'
 
 const fingerly = new Fingerly({ secretKey: process.env.FINGERLY_SECRET_KEY })
@@ -155,26 +155,28 @@ export default defineEventHandler(async (h3) => {
 })
 
 async function decide(requestId: string, expectedTag: string, clientIp: string) {
-  let event
+  let read
   try {
-    event = await fingerly.events.get(requestId)                       // 1. it exists
+    read = await fingerly.events.get(requestId)                            // 1. it exists
   } catch (error) {
     if (error instanceof FingerlyAPIError && error.isPending) return 'retry'
     if (error instanceof FingerlyAPIError && error.code === 'event_not_found') return 'refuse'
     throw error
   }
+  const { event } = read
   if (event.tag !== expectedTag) return 'refuse'                           // 2. this action
   if (Date.now() - Date.parse(event.occurred_at) > MAX_AGE_MS) return 'refuse' // 3. recent
-  if (!event.identifiable || event.suspect_score === null) return 'refuse' // 4. identifiable and scored
-  if (event.suspect_level === 'high') return 'review'                      // 5. your policy
+  if (!event.visitor.identifiable || event.risk === null) return 'refuse'  // 4. identifiable and scored
+  if (event.risk.level === SuspectLevel.High) return 'review'              // 5. your policy
   // 6. another network than this post: step up (for example a second factor)
-  if (!event.ip_network || !inNetwork(clientIp, event.ip_network)) return 'challenge'
-  if (event.suspect_level === 'medium') return 'challenge'
+  const network = event.network?.ip_network
+  if (!network || !inNetwork(clientIp, network)) return 'challenge'
+  if (event.risk.level === SuspectLevel.Medium) return 'challenge'
   return 'allow'
 }
 
-// ip_network is the /24 (IPv4) or /40 (IPv6) the identification came from;
-// the API never returns the address itself.
+// network.ip_network is the /24 (IPv4) or /40 (IPv6) the identification came
+// from; the API never returns the address itself.
 function inNetwork(ip: string, cidr: string): boolean {
   const [base = '', bits = '0'] = cidr.split('/')
   const type = base.includes(':') ? 'ipv6' : 'ipv4'
@@ -184,7 +186,7 @@ function inNetwork(ip: string, cidr: string): boolean {
 }
 ```
 
-`isSuspicious`, `suspectScore` and `suspectLevel` in the page are a UI hint
+`isSuspicious` and `risk` in the page are a UI hint
 only. Never gate an action on them. One event can back more than one decision
 inside the recency window; for a flow that must be single use, record the
 `requestId` with the outcome and refuse one you have already seen.

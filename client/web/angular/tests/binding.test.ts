@@ -63,14 +63,10 @@ const { createFingerly } = await import('../src/state.js')
 
 const RESULT = {
   requestId: 'req_1',
-  visitorId: 'vis_1',
-  visitorIsNew: false,
-  visitorConfidence: 93,
-  identifiable: true,
+  visitor: { id: 'vis_1', identifiable: true, isNew: false, confidence: 93 },
   duplicate: false,
-  state: 'scored',
-  suspectScore: 41,
-  suspectLevel: 'medium',
+  state: 'enriched',
+  risk: { score: 41, level: 'medium' },
   report: { schema: 1, sources: {}, elapsed_ms: 26 },
 }
 
@@ -238,14 +234,12 @@ describe('injectIdentify', () => {
 
     await render()
 
-    expect(fingerly.visitorId()).toBe('vis_1')
-    expect(fingerly.visitorIsNew()).toBe(false)
-    expect(fingerly.visitorConfidence()).toBe(93)
-    expect(fingerly.identifiable()).toBe(true)
+    expect(fingerly.visitor()).toEqual({ id: 'vis_1', identifiable: true, isNew: false, confidence: 93 })
+    expect(fingerly).not.toHaveProperty('visitorId')
+    expect(fingerly).not.toHaveProperty('suspectScore')
     expect(fingerly.duplicate()).toBe(false)
-    expect(fingerly.state()).toBe('scored')
-    expect(fingerly.suspectScore()).toBe(41)
-    expect(fingerly.suspectLevel()).toBe('medium')
+    expect(fingerly.state()).toBe('enriched')
+    expect(fingerly.risk()).toEqual({ score: 41, level: 'medium' })
     expect(fingerly).not.toHaveProperty('triggers')
     expect(fingerly).not.toHaveProperty('verdicts')
     expect(fingerly).not.toHaveProperty('reason')
@@ -257,8 +251,7 @@ describe('injectIdentify', () => {
       state: 'unavailable',
       // As a custom transport might pass it on. The binding does not.
       reason: 'ip-database-not-loaded',
-      suspectScore: null,
-      suspectLevel: null,
+      risk: null,
     })
     application({ apiKey: 'fly_pk_development_test', consent: 'granted' })
     const fingerly = TestBed.runInInjectionContext(() => injectIdentify({ immediate: true }))
@@ -270,7 +263,7 @@ describe('injectIdentify', () => {
   })
 
   it('reads isSuspicious from the server level', async () => {
-    identifyMock.mockResolvedValueOnce({ ...RESULT, suspectLevel: 'low' })
+    identifyMock.mockResolvedValueOnce({ ...RESULT, risk: { score: 2, level: 'low' } })
     application({ apiKey: 'fly_pk_development_test', consent: 'granted' })
     const fingerly = TestBed.runInInjectionContext(() => injectIdentify({ immediate: true }))
 
@@ -280,7 +273,7 @@ describe('injectIdentify', () => {
   })
 
   it('reports isSuspicious as null when no server scored it', async () => {
-    identifyMock.mockResolvedValueOnce({ ...RESULT, suspectLevel: null })
+    identifyMock.mockResolvedValueOnce({ ...RESULT, risk: null })
     application({ apiKey: 'fly_pk_development_test', consent: 'granted' })
     const fingerly = TestBed.runInInjectionContext(() => injectIdentify({ immediate: true }))
 
@@ -289,25 +282,21 @@ describe('injectIdentify', () => {
     expect(fingerly.isSuspicious()).toBeNull()
   })
 
-  it('reports an unscored Option B check with null scores and visitorId ""', async () => {
+  it('reports an unscored, unidentifiable check with risk null and visitor.id null', async () => {
     identifyMock.mockResolvedValueOnce({
       ...RESULT,
-      requestId: 'req_opt_b',
-      visitorId: '',
-      visitorIsNew: false,
-      identifiable: false,
-      suspectScore: null,
-      suspectLevel: null,
+      requestId: 'req_unidentifiable',
+      visitor: { id: null, identifiable: false, isNew: false, confidence: 0 },
+      risk: null,
     })
     application({ apiKey: 'fly_pk_development_test', consent: 'granted' })
     const fingerly = TestBed.runInInjectionContext(() => injectIdentify({ immediate: true }))
 
     await render()
 
-    expect(fingerly.suspectScore()).toBeNull()
-    expect(fingerly.suspectLevel()).toBeNull()
-    expect(fingerly.visitorId()).toBe('')
-    expect(fingerly.identifiable()).toBe(false)
+    expect(fingerly.risk()).toBeNull()
+    expect(fingerly.visitor()).toEqual({ id: null, identifiable: false, isNew: false, confidence: 0 })
+    expect(fingerly.isSuspicious()).toBeNull()
   })
 
   it('shares one identification across every component that asks', async () => {
@@ -441,7 +430,7 @@ describe('injectIdentify', () => {
   })
 
   it('forwards incognitoDetection="extended", leaves empty requestId null, and shares one run', async () => {
-    identifyMock.mockResolvedValue({ ...RESULT, requestId: '', visitorId: '', identifiable: false })
+    identifyMock.mockResolvedValue({ ...RESULT, requestId: '', visitor: { id: null, identifiable: false, isNew: false, confidence: 0 } })
     application({
       apiKey: 'fly_pk_development_test',
       consent: 'granted',
@@ -455,7 +444,7 @@ describe('injectIdentify', () => {
     expect(identifyMock).toHaveBeenCalledTimes(1)
     expect(identifyMock).toHaveBeenCalledWith({ incognitoDetection: 'extended' })
     expect(first.requestId()).toBeNull()
-    expect(first.visitorId()).toBe('')
+    expect(first.visitor()?.id).toBeNull()
     expect(second.identified()).toBe(true)
   })
 })
@@ -559,9 +548,15 @@ describe('consent', () => {
 // mapping them is exactly what is under test.
 const OLD_TRIGGER = { signal: 'automation', group: 'bot', weight: 9, confidence: 'high', reason: 'cdp-artifacts-1' }
 const PUBLIC_ANSWERS = [
-  ['a score', { suspect_score: 7, suspect_level: 'low' }, 7, 'low', false],
-  ['no score', {}, null, null, null],
-  ['a proxy passing signals through', { suspect_score: 22, suspect_level: 'medium', triggers: [OLD_TRIGGER] }, 22, 'medium', true],
+  ['a score', { risk: { score: 7, level: 'low' } }, { score: 7, level: 'low' }, false],
+  ['no score', { risk: null }, null, null],
+  ['a flat answer', { visitor_id: 'vis_flat', suspect_score: 7, suspect_level: 'low' }, { score: 7, level: 'low' }, false],
+  [
+    'a proxy passing signals through',
+    { risk: { score: 22, level: 'medium', threshold: 40 }, triggers: [OLD_TRIGGER] },
+    { score: 22, level: 'medium' },
+    true,
+  ],
 ] as const
 
 async function answering(answer: Record<string, unknown>) {
@@ -573,7 +568,7 @@ async function answering(answer: Record<string, unknown>) {
 }
 
 describe('a public response', () => {
-  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, score, level, suspicious) => {
+  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, risk, suspicious) => {
     await answering(answer)
     application({ apiKey: 'fly_pk_development_test', consent: 'granted' })
     const fingerly = TestBed.runInInjectionContext(() => injectIdentify({ immediate: true }))
@@ -582,8 +577,7 @@ describe('a public response', () => {
 
     expect(fingerly.error()).toBeNull()
     expect(fingerly.requestId()).toBe('req_public')
-    expect(fingerly.suspectScore()).toBe(score)
-    expect(fingerly.suspectLevel()).toBe(level)
+    expect(fingerly.risk()).toEqual(risk)
     expect(fingerly.isSuspicious()).toBe(suspicious)
     expect(fingerly).not.toHaveProperty('triggers')
     expect(fingerly).not.toHaveProperty('verdicts')

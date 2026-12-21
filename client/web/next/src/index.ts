@@ -37,6 +37,8 @@ export type {
   IdentifyAnswer,
   IdentifyOptions,
   IdentifyResult,
+  IdentifyRisk,
+  IdentifyVisitor,
   SignalReport,
   UseIdentifyOptions,
   UseIdentifyReturn,

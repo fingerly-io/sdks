@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0
+
+- `createFingerly()` and `useIdentify()` expose `visitor` (`id`, which is
+  `null` when the visitor is not identifiable, `identifiable`, `isNew`,
+  `confidence`) and `risk` (`score` and `level`, or `null` when unscored or
+  hidden) beside `requestId`, `state` and `duplicate`. `isSuspicious` reads
+  `risk.level`.
+- `IdentifyVisitor` and `IdentifyRisk` are exported as types.
+- From 1.0.0 the package follows semantic versioning.
+
 ## 0.8.1
 
 - `ConsentState`, `Continuity`, `IncognitoDetection`, `AgentDetection`, `SuspectLevel` and

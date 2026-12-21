@@ -30,7 +30,7 @@ payments from fraud and abuse.
 > **Not for apps.** This binding runs the browser SDK, which collects nothing
 > that identifies the device inside an app's web view (`WKWebView`, Android
 > `WebView`, Capacitor, Cordova, Ionic, React Native WebView, Flutter WebView,
-> Electron) and answers there with an empty `visitorId`. Use the Fingerly iOS or
+> Electron) and answers there with no visitor (`visitor.id` is `null`). Use the Fingerly iOS or
 > Android SDK, or the React Native, Flutter or Lynx bridge, in an app; see
 > section 3.3 of the
 > [privacy notes](https://github.com/fingerly-io/sdks/blob/main/docs/privacy.md).
@@ -91,9 +91,9 @@ payments from fraud and abuse.
    ```
 
 The key is a **public** SDK key from the dashboard, and it belongs in the page:
-it is scoped to the origins you list, which is what makes it safe there. A
-**secret** key is refused if it arrives with an `Origin`, so pasting one here
-does not work by design.
+it is scoped to the origins you list, which is what makes it safe there. The SDK
+refuses a **secret**, proxy or management key before anything is sent, so
+pasting one here does not work by design.
 
 These are environment providers, so they belong in `bootstrapApplication` or a
 route's providers and cannot be dropped into a component's, which matters
@@ -106,9 +106,9 @@ nothing is collected or sent until it is `granted`; see [Consent](#consent).
 
 `identify()` runs one collection pass (a 350 ms budget by default) and submits
 once, in a single round trip to `POST /api/v1/ingest`, resolving with the
-server's answer: the `requestId`, who the visitor is (`visitorId`), whether they
-could be identified (`identifiable`), and the `suspectScore` and `suspectLevel`,
-unless the key hides them. Nothing is decided in the page: scoring lives on the
+server's answer: the `requestId`, who the visitor is (`visitor`, with its `id`
+and whether they could be identified), and the `risk` (`score` and `level`),
+unless the key hides it. Nothing is decided in the page: scoring lives on the
 server, under the weights you set. Each report carries a single-use freshness
 ticket, held in memory only; when none is held, the ticket request runs in
 parallel with collection and never holds up or fails `identify()`.
@@ -143,7 +143,7 @@ event with the secret key and run the checks described in
 ```ts
 // server (Node.js), never in the page
 import { BlockList } from 'node:net'
-import { Fingerly, FingerlyAPIError } from '@fingerly/node'
+import { Fingerly, FingerlyAPIError, SuspectLevel } from '@fingerly/node'
 
 const fingerly = new Fingerly({ secretKey: process.env.FINGERLY_SECRET_KEY })
 const MAX_AGE_MS = 2 * 60 * 1000
@@ -152,26 +152,28 @@ const MAX_AGE_MS = 2 * 60 * 1000
 // paying for), never from the request body. clientIp is the address of this
 // post, as your framework resolves it behind your own proxies.
 export async function decide(requestId: string, expectedTag: string, clientIp: string) {
-  let event
+  let read
   try {
-    event = await fingerly.events.get(requestId)                       // 1. it exists
+    read = await fingerly.events.get(requestId)                            // 1. it exists
   } catch (error) {
     if (error instanceof FingerlyAPIError && error.isPending) return 'retry'
     if (error instanceof FingerlyAPIError && error.code === 'event_not_found') return 'refuse'
     throw error
   }
+  const { event } = read
   if (event.tag !== expectedTag) return 'refuse'                           // 2. this action
   if (Date.now() - Date.parse(event.occurred_at) > MAX_AGE_MS) return 'refuse' // 3. recent
-  if (!event.identifiable || event.suspect_score === null) return 'refuse' // 4. identifiable and scored
-  if (event.suspect_level === 'high') return 'review'                      // 5. your policy
+  if (!event.visitor.identifiable || event.risk === null) return 'refuse'  // 4. identifiable and scored
+  if (event.risk.level === SuspectLevel.High) return 'review'              // 5. your policy
   // 6. another network than this post: step up (for example a second factor)
-  if (!event.ip_network || !inNetwork(clientIp, event.ip_network)) return 'challenge'
-  if (event.suspect_level === 'medium') return 'challenge'
+  const network = event.network?.ip_network
+  if (!network || !inNetwork(clientIp, network)) return 'challenge'
+  if (event.risk.level === SuspectLevel.Medium) return 'challenge'
   return 'allow'
 }
 
-// ip_network is the /24 (IPv4) or /40 (IPv6) the identification came from;
-// the API never returns the address itself.
+// network.ip_network is the /24 (IPv4) or /40 (IPv6) the identification came
+// from; the API never returns the address itself.
 function inNetwork(ip: string, cidr: string): boolean {
   const [base = '', bits = '0'] = cidr.split('/')
   const type = base.includes(':') ? 'ipv6' : 'ipv4'
@@ -181,7 +183,7 @@ function inNetwork(ip: string, cidr: string): boolean {
 }
 ```
 
-`isSuspicious()`, `suspectScore()` and `suspectLevel()` in the page are a UI
+`isSuspicious()` and `risk()` in the page are a UI
 hint only (for example, to show a spinner a little longer). Never gate an
 action on them. One event can back more than one decision inside the recency
 window; for a flow that must be single use, record the `requestId` with the
@@ -230,17 +232,20 @@ await this.fingerly.refresh() // ignores the cached result and collects afresh
 
 ## Reading the answer
 
-`suspectLevel()` is the server's band for this submission, under the weights you
-set. `isSuspicious()` is `true` for `medium` or `high`, `false` for `low`, and
+`risk()?.level` is the server's band for this submission, under the weights you
+set (`SuspectLevel.Low`, `SuspectLevel.Medium` or `SuspectLevel.High`), and
+`risk()?.score` the score it bands. `risk()` is `null` before the first
+identification completes, and when the submission went unscored or the SDK key
+hides the score. `isSuspicious()` is `true` for `medium` or `high`, `false` for `low`, and
 `null` when the level is absent: no server has answered yet, the submission went
 unscored, or the SDK key hides the score from the page. Null is not a clean
 result.
 
-`visitorId()` is `null` before the first identification completes, and
-afterwards holds the server's `visitorId`. That is `""` (with
-`visitorIsNew()` `false`) whenever `identifiable()` is `false`, inside an
-app's web view, or when the server declines to name a high-risk visitor it has
-not seen before.
+`visitor()` is `null` before the first identification completes, and
+afterwards holds the server's answer: `id`, `identifiable`, `isNew` and
+`confidence`. Its `id` is `null` (with `isNew` `false`) whenever `identifiable`
+is `false`, inside an app's web view, or when the server declines to name a
+high-risk visitor it has not seen before.
 
 Signals are read on your backend, by `requestId`, never in the page: which check
 tripped is what a fraudster wants to learn. See
@@ -367,14 +372,15 @@ const report = await client.collect()
 const fingerly = injectIdentify()
 
 fingerly.requestId()         // string | null:        identifies this submission
-fingerly.visitorId()         // string | null:        null before completion; "" when identifiable === false
-fingerly.visitorIsNew()      // boolean:              true only when a new visitor was minted
-fingerly.visitorConfidence() // number:               0 to 100
-fingerly.identifiable()      // boolean:              false when the signals were too thin
-fingerly.duplicate()         // boolean:              answered before; this is the cached answer
 fingerly.state()             // string | null:        the server's disposition
-fingerly.suspectScore()      // number | null:        null when unscored or hidden by the key
-fingerly.suspectLevel()      // string | null:        low, medium, high
+fingerly.duplicate()         // boolean:              answered before; this is the cached answer
+fingerly.visitor()           // IdentifyVisitor | null: null before completion
+                             //   id: string | null     null when identifiable is false
+                             //   identifiable: boolean false when the signals were too thin
+                             //   isNew: boolean        true only when this answer created the visitor
+                             //   confidence: number    0 to 100
+fingerly.risk()              // IdentifyRisk | null:  null before completion, when unscored or hidden by the key
+                             //   score: number, level: low, medium, high
 fingerly.identified()        // boolean:              an identification has succeeded
 fingerly.error()             // Error | null
 fingerly.consent()           // ConsentState        (granted, pending or denied)

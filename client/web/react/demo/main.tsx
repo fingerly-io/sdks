@@ -14,7 +14,7 @@
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { FingerlyProvider, useIdentify } from '../src/index.js'
+import { FingerlyProvider, SuspectLevel, useIdentify } from '../src/index.js'
 
 function Row({ label, value, hit = false }: { label: string; value: unknown; hit?: boolean }) {
   return (
@@ -27,13 +27,13 @@ function Row({ label, value, hit = false }: { label: string; value: unknown; hit
 
 /** The score and level again, to show a second reader of the shared identification. */
 function ScoreCard() {
-  const { suspectScore, suspectLevel } = useIdentify({ tag: 'react-demo' })
+  const { risk } = useIdentify({ tag: 'react-demo' })
 
   return (
     <div className="card">
       <h3>result</h3>
-      <Row label="score" value={suspectScore ?? 'hidden'} />
-      <Row label="level" value={suspectLevel ?? 'hidden'} hit={suspectLevel === 'high'} />
+      <Row label="score" value={risk?.score ?? 'hidden'} />
+      <Row label="level" value={risk?.level ?? 'hidden'} hit={risk?.level === SuspectLevel.High} />
       <Row label="signals" value="read on your backend" />
     </div>
   )
@@ -48,7 +48,7 @@ function ScoreCard() {
  * empty state.
  */
 function Report() {
-  const { requestId, identified, suspectScore, suspectLevel, refresh } = useIdentify({ suspend: true, tag: 'react-demo' })
+  const { requestId, identified, visitor, risk, refresh } = useIdentify({ suspend: true, tag: 'react-demo' })
 
   return (
     <>
@@ -58,8 +58,9 @@ function Report() {
       </div>
       <div className="card">
         <h3>state</h3>
-        <Row label="suspectScore" value={suspectScore ?? 'hidden'} />
-        <Row label="suspectLevel" value={suspectLevel ?? 'hidden'} hit={suspectLevel === 'high'} />
+        <Row label="visitor.id" value={visitor?.id ?? 'none'} />
+        <Row label="risk.score" value={risk?.score ?? 'hidden'} />
+        <Row label="risk.level" value={risk?.level ?? 'hidden'} hit={risk?.level === SuspectLevel.High} />
         <Row label="requestId" value={requestId ?? '— (submit: false)'} />
         <Row label="identified" value={identified} />
         <Row label="report" value="not kept in state (collect() to inspect)" />

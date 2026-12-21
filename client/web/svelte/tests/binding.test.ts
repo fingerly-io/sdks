@@ -63,14 +63,10 @@ const Orphan = (await import('./fixtures/Orphan.svelte')).default
 
 const RESULT = {
   requestId: 'req_1',
-  visitorId: 'vis_1',
-  visitorIsNew: false,
-  visitorConfidence: 93,
-  identifiable: true,
+  visitor: { id: 'vis_1', identifiable: true, isNew: false, confidence: 93 },
   duplicate: false,
-  state: 'scored',
-  suspectScore: 41,
-  suspectLevel: 'medium',
+  state: 'enriched',
+  risk: { score: 41, level: 'medium' },
   report: { schema: 1, sources: {}, elapsed_ms: 31 },
 }
 
@@ -236,14 +232,12 @@ describe('useIdentify', () => {
 
     await page.state.identify()
 
-    expect(page.state.visitorId).toBe('vis_1')
-    expect(page.state.visitorIsNew).toBe(false)
-    expect(page.state.visitorConfidence).toBe(93)
-    expect(page.state.identifiable).toBe(true)
+    expect(page.state.visitor).toEqual({ id: 'vis_1', identifiable: true, isNew: false, confidence: 93 })
     expect(page.state.duplicate).toBe(false)
-    expect(page.state.state).toBe('scored')
-    expect(page.state.suspectScore).toBe(41)
-    expect(page.state.suspectLevel).toBe('medium')
+    expect(page.state.state).toBe('enriched')
+    expect(page.state.risk).toEqual({ score: 41, level: 'medium' })
+    expect(page.state).not.toHaveProperty('visitorId')
+    expect(page.state).not.toHaveProperty('suspectScore')
     expect(page.state).not.toHaveProperty('triggers')
     expect(page.state).not.toHaveProperty('verdicts')
     expect(page.state).not.toHaveProperty('reason')
@@ -270,8 +264,7 @@ describe('useIdentify', () => {
       state: 'unavailable',
       // As a custom transport might pass it on. The binding does not.
       reason: 'ip-database-not-loaded',
-      suspectScore: null,
-      suspectLevel: null,
+      risk: null,
     })
     const page = render({ options: { apiKey: 'fly_pk_development_test', consent: 'granted' } })
 
@@ -282,7 +275,7 @@ describe('useIdentify', () => {
   })
 
   it('reads isSuspicious from the server level', async () => {
-    identifyMock.mockResolvedValueOnce({ ...RESULT, suspectLevel: 'low' })
+    identifyMock.mockResolvedValueOnce({ ...RESULT, risk: { score: 2, level: 'low' } })
     const page = render({ options: { apiKey: 'fly_pk_development_test', consent: 'granted' } })
 
     await page.state.identify()
@@ -293,7 +286,7 @@ describe('useIdentify', () => {
   })
 
   it('reports isSuspicious as null when no server scored it', async () => {
-    identifyMock.mockResolvedValueOnce({ ...RESULT, suspectLevel: null })
+    identifyMock.mockResolvedValueOnce({ ...RESULT, risk: null })
     const page = render({ options: { apiKey: 'fly_pk_development_test', consent: 'granted' } })
 
     await page.state.identify()
@@ -302,24 +295,20 @@ describe('useIdentify', () => {
     expect(page.state.isSuspicious).toBeNull()
   })
 
-  it('reports an unscored Option B check with null scores and visitorId ""', async () => {
+  it('reports an unscored, unidentifiable check with risk null and visitor.id null', async () => {
     identifyMock.mockResolvedValueOnce({
       ...RESULT,
-      requestId: 'req_opt_b',
-      visitorId: '',
-      visitorIsNew: false,
-      identifiable: false,
-      suspectScore: null,
-      suspectLevel: null,
+      requestId: 'req_unidentifiable',
+      visitor: { id: null, identifiable: false, isNew: false, confidence: 0 },
+      risk: null,
     })
     const page = render({ options: { apiKey: 'fly_pk_development_test', consent: 'granted' } })
 
     await page.state.identify()
 
-    expect(page.state.suspectScore).toBeNull()
-    expect(page.state.suspectLevel).toBeNull()
-    expect(page.state.visitorId).toBe('')
-    expect(page.state.identifiable).toBe(false)
+    expect(page.state.risk).toBeNull()
+    expect(page.state.visitor).toEqual({ id: null, identifiable: false, isNew: false, confidence: 0 })
+    expect(page.state.isSuspicious).toBeNull()
   })
 
   it('shares one identification across every component that asks', async () => {
@@ -437,7 +426,7 @@ describe('useIdentify', () => {
   })
 
   it('forwards incognitoDetection="extended", leaves empty requestId null, and shares one run', async () => {
-    identifyMock.mockResolvedValue({ ...RESULT, requestId: '', visitorId: '', identifiable: false })
+    identifyMock.mockResolvedValue({ ...RESULT, requestId: '', visitor: { id: null, identifiable: false, isNew: false, confidence: 0 } })
     const page = render({
       options: {
         apiKey: 'fly_pk_development_test',
@@ -452,7 +441,7 @@ describe('useIdentify', () => {
 
     expect(identifyMock).toHaveBeenCalledTimes(1)
     expect(identifyMock).toHaveBeenCalledWith({ incognitoDetection: 'extended' })
-    expect(page.state.visitorId).toBe('')
+    expect(page.state.visitor?.id).toBeNull()
     expect(page.text()).toContain('request:-')
   })
 })
@@ -461,9 +450,15 @@ describe('useIdentify', () => {
 // mapping them is exactly what is under test.
 const OLD_TRIGGER = { signal: 'automation', group: 'bot', weight: 9, confidence: 'high', reason: 'cdp-artifacts-1' }
 const PUBLIC_ANSWERS = [
-  ['a score', { suspect_score: 7, suspect_level: 'low' }, 7, 'low', false],
-  ['no score', {}, null, null, null],
-  ['a proxy passing signals through', { suspect_score: 22, suspect_level: 'medium', triggers: [OLD_TRIGGER] }, 22, 'medium', true],
+  ['a score', { risk: { score: 7, level: 'low' } }, { score: 7, level: 'low' }, false],
+  ['no score', { risk: null }, null, null],
+  ['a flat answer', { visitor_id: 'vis_flat', suspect_score: 7, suspect_level: 'low' }, { score: 7, level: 'low' }, false],
+  [
+    'a proxy passing signals through',
+    { risk: { score: 22, level: 'medium', threshold: 40 }, triggers: [OLD_TRIGGER] },
+    { score: 22, level: 'medium' },
+    true,
+  ],
 ] as const
 
 async function answering(answer: Record<string, unknown>) {
@@ -475,7 +470,7 @@ async function answering(answer: Record<string, unknown>) {
 }
 
 describe('a public response', () => {
-  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, score, level, suspicious) => {
+  it.each(PUBLIC_ANSWERS)('%s: absent stays null and no signal is surfaced', async (_name, answer, risk, suspicious) => {
     await answering(answer)
     const page = render({ options: { apiKey: 'fly_pk_development_test', consent: 'granted' }, immediate: true })
     await vi.waitFor(() => {
@@ -485,8 +480,7 @@ describe('a public response', () => {
 
     expect(page.state.error).toBeNull()
     expect(page.state.requestId).toBe('req_public')
-    expect(page.state.suspectScore).toBe(score)
-    expect(page.state.suspectLevel).toBe(level)
+    expect(page.state.risk).toEqual(risk)
     expect(page.state.isSuspicious).toBe(suspicious)
     expect(page.state).not.toHaveProperty('triggers')
     expect(page.state).not.toHaveProperty('verdicts')

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { setupFingerly, useIdentify } from '../src/index.js'
+  import { setupFingerly, SuspectLevel, useIdentify } from '../src/index.js'
   import Score from './Score.svelte'
 
   setupFingerly({ apiKey: 'pk_demo', consent: 'granted' })
@@ -16,8 +16,9 @@
 
 <div class="card">
   <h3>state</h3>
-  <div class="row"><span class="k">suspectScore</span><span class="v">{fingerly.suspectScore ?? 'hidden'}</span></div>
-  <div class="row"><span class="k">suspectLevel</span><span class="v" class:hit={fingerly.suspectLevel === 'high'}>{fingerly.suspectLevel ?? 'hidden'}</span></div>
+  <div class="row"><span class="k">visitor.id</span><span class="v">{fingerly.visitor?.id ?? 'none'}</span></div>
+  <div class="row"><span class="k">risk.score</span><span class="v">{fingerly.risk?.score ?? 'hidden'}</span></div>
+  <div class="row"><span class="k">risk.level</span><span class="v" class:hit={fingerly.risk?.level === SuspectLevel.High}>{fingerly.risk?.level ?? 'hidden'}</span></div>
   <div class="row"><span class="k">requestId</span><span class="v">{fingerly.requestId ?? '— (submit: false)'}</span></div>
   <div class="row"><span class="k">identified</span><span class="v">{fingerly.identified}</span></div>
   <div class="row"><span class="k">report</span><span class="v">not kept in state (collect() to inspect)</span></div>

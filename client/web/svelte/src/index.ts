@@ -1,5 +1,5 @@
 /**
- * @fingerly/svelte - Svelte 5 bindings for the Fingerly SDK (`0.8.1`, single-pass `v: 3`).
+ * @fingerly/svelte - Svelte 5 bindings for the Fingerly SDK (`1.0.0`, single-pass `v: 3`).
  */
 
 export { FINGERLY_KEY, setupFingerly, useFingerly } from './context.js'
@@ -17,6 +17,8 @@ export type {
   CollectOptions,
   IdentifyOptions,
   IdentifyResult,
+  IdentifyRisk,
+  IdentifyVisitor,
   IntegrityReport,
   Lie,
   SignalOutcome,

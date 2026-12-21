@@ -1,5 +1,5 @@
 /**
- * The shared state, in Svelte 5 runes (`0.8.1`, single-pass `v: 3`).
+ * The shared state, in Svelte 5 runes (`1.0.0`, single-pass `v: 3`).
  */
 
 import {
@@ -10,8 +10,9 @@ import {
   type Continuity,
   type FingerlyClient,
   type IdentifyResult,
+  type IdentifyRisk,
+  type IdentifyVisitor,
   type IncognitoDetection,
-  type SuspectLevel,
 } from '@fingerly/web-js'
 
 /**
@@ -65,18 +66,18 @@ export interface FingerlyOptions {
 /** What a component reads. Every field is reactive; none of them is settable. */
 export interface Fingerly {
   readonly requestId: string | null
-  /**
-   * `null` before the first identification; afterwards `result.visitorId`
-   * (`""` when `identifiable === false` under Option B).
-   */
-  readonly visitorId: string | null
-  readonly visitorIsNew: boolean
-  readonly visitorConfidence: number
-  readonly identifiable: boolean
-  readonly duplicate: boolean
   readonly state: string | null
-  readonly suspectScore: number | null
-  readonly suspectLevel: SuspectLevel | null
+  readonly duplicate: boolean
+  /**
+   * `null` before the first identification; afterwards `result.visitor`,
+   * whose `id` is `null` when the visitor is not identifiable.
+   */
+  readonly visitor: IdentifyVisitor | null
+  /**
+   * `null` before the first identification, and when the event is unscored
+   * or the SDK key hides the score.
+   */
+  readonly risk: IdentifyRisk | null
   /** True once an identification has succeeded. */
   readonly identified: boolean
   readonly error: Error | null
@@ -132,21 +133,18 @@ export function failureHold(
 
 export function createFingerly(options: FingerlyOptions): Fingerly {
   let requestId = $state<string | null>(null)
-  let visitorId = $state<string | null>(null)
-  let visitorIsNew = $state(false)
-  let visitorConfidence = $state(0)
-  let identifiable = $state(false)
-  let duplicate = $state(false)
   let checkState = $state<string | null>(null)
-  let suspectScore = $state<number | null>(null)
-  let suspectLevel = $state<SuspectLevel | null>(null)
+  let duplicate = $state(false)
+  // Replaced whole by each answer, never changed in place.
+  let visitor = $state.raw<IdentifyVisitor | null>(null)
+  let risk = $state.raw<IdentifyRisk | null>(null)
   let identified = $state(false)
   let error = $state<Error | null>(null)
   let isLoading = $state(false)
   let consent = $state<ConsentState>(options.consent ?? 'pending')
 
   const isReady = $derived(identified || error !== null)
-  const isSuspicious = $derived(isSuspiciousLevel(suspectLevel))
+  const isSuspicious = $derived(isSuspiciousLevel(risk?.level))
 
   let clientPromise: Promise<FingerlyClient> | undefined
   let loaded: FingerlyClient | undefined
@@ -229,14 +227,10 @@ export function createFingerly(options: FingerlyOptions): Fingerly {
       .then((full) => {
         const result = withoutReport(full)
         requestId = result.requestId === '' ? null : result.requestId
-        visitorId = result.visitorId
-        visitorIsNew = result.visitorIsNew
-        visitorConfidence = result.visitorConfidence
-        identifiable = result.identifiable
-        duplicate = result.duplicate ?? false
         checkState = result.state === '' ? null : result.state
-        suspectScore = result.suspectScore ?? null
-        suspectLevel = result.suspectLevel ?? null
+        duplicate = result.duplicate
+        visitor = result.visitor
+        risk = result.risk
         identified = true
         held = undefined
         consecutiveFailures = 0
@@ -265,29 +259,17 @@ export function createFingerly(options: FingerlyOptions): Fingerly {
     get requestId() {
       return requestId
     },
-    get visitorId() {
-      return visitorId
-    },
-    get visitorIsNew() {
-      return visitorIsNew
-    },
-    get visitorConfidence() {
-      return visitorConfidence
-    },
-    get identifiable() {
-      return identifiable
+    get state() {
+      return checkState
     },
     get duplicate() {
       return duplicate
     },
-    get state() {
-      return checkState
+    get visitor() {
+      return visitor
     },
-    get suspectScore() {
-      return suspectScore
-    },
-    get suspectLevel() {
-      return suspectLevel
+    get risk() {
+      return risk
     },
     get identified() {
       return identified

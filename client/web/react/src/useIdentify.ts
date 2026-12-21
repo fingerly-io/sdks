@@ -114,7 +114,7 @@ export function useIdentify(options: UseIdentifyOptions = {}): UseIdentifyReturn
   }
 
   const isReady = state.identified || state.error !== null
-  const isSuspicious = useMemo(() => isSuspiciousLevel(state.suspectLevel), [state.suspectLevel])
+  const isSuspicious = useMemo(() => isSuspiciousLevel(state.risk?.level), [state.risk])
 
   useDebugValue(
     isReady

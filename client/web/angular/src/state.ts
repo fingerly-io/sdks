@@ -1,5 +1,5 @@
 /**
- * The shared state, in Angular signals (`0.8.1`, single-pass `v: 3`).
+ * The shared state, in Angular signals (`1.0.0`, single-pass `v: 3`).
  */
 
 import { computed, signal, type Signal } from '@angular/core'
@@ -11,8 +11,9 @@ import {
   type Continuity,
   type FingerlyClient,
   type IdentifyResult,
+  type IdentifyRisk,
+  type IdentifyVisitor,
   type IncognitoDetection,
-  type SuspectLevel,
 } from '@fingerly/web-js'
 
 /**
@@ -66,18 +67,18 @@ export interface FingerlyOptions {
 /** What a component injects. Every field is a signal; none of them is writable. */
 export interface Fingerly {
   readonly requestId: Signal<string | null>
-  /**
-   * `null` before the first identification; afterwards `result.visitorId`
-   * (`""` when `identifiable === false` under Option B).
-   */
-  readonly visitorId: Signal<string | null>
-  readonly visitorIsNew: Signal<boolean>
-  readonly visitorConfidence: Signal<number>
-  readonly identifiable: Signal<boolean>
-  readonly duplicate: Signal<boolean>
   readonly state: Signal<string | null>
-  readonly suspectScore: Signal<number | null>
-  readonly suspectLevel: Signal<SuspectLevel | null>
+  readonly duplicate: Signal<boolean>
+  /**
+   * `null` before the first identification; afterwards `result.visitor`,
+   * whose `id` is `null` when the visitor is not identifiable.
+   */
+  readonly visitor: Signal<IdentifyVisitor | null>
+  /**
+   * `null` before the first identification, and when the event is unscored
+   * or the SDK key hides the score.
+   */
+  readonly risk: Signal<IdentifyRisk | null>
   /** True once an identification has succeeded. */
   readonly identified: Signal<boolean>
   readonly error: Signal<Error | null>
@@ -141,21 +142,17 @@ export function createFingerly(
   outside: <T>(run: () => T) => T = (run) => run(),
 ): Fingerly {
   const requestId = signal<string | null>(null)
-  const visitorId = signal<string | null>(null)
-  const visitorIsNew = signal(false)
-  const visitorConfidence = signal(0)
-  const identifiable = signal(false)
-  const duplicate = signal(false)
   const state = signal<string | null>(null)
-  const suspectScore = signal<number | null>(null)
-  const suspectLevel = signal<SuspectLevel | null>(null)
+  const duplicate = signal(false)
+  const visitor = signal<IdentifyVisitor | null>(null)
+  const risk = signal<IdentifyRisk | null>(null)
   const identified = signal(false)
   const error = signal<Error | null>(null)
   const isLoading = signal(false)
   const consent = signal<ConsentState>(options.consent ?? 'pending')
 
   const isReady = computed(() => identified() || error() !== null)
-  const isSuspicious = computed(() => isSuspiciousLevel(suspectLevel()))
+  const isSuspicious = computed(() => isSuspiciousLevel(risk()?.level))
 
   let clientPromise: Promise<FingerlyClient> | undefined
   let loaded: FingerlyClient | undefined
@@ -234,14 +231,10 @@ export function createFingerly(
       .then((full) => {
         const result = withoutReport(full)
         requestId.set(result.requestId === '' ? null : result.requestId)
-        visitorId.set(result.visitorId)
-        visitorIsNew.set(result.visitorIsNew)
-        visitorConfidence.set(result.visitorConfidence)
-        identifiable.set(result.identifiable)
-        duplicate.set(result.duplicate ?? false)
         state.set(result.state === '' ? null : result.state)
-        suspectScore.set(result.suspectScore ?? null)
-        suspectLevel.set(result.suspectLevel ?? null)
+        duplicate.set(result.duplicate)
+        visitor.set(result.visitor)
+        risk.set(result.risk)
         identified.set(true)
         held = undefined
         consecutiveFailures = 0
@@ -268,14 +261,10 @@ export function createFingerly(
 
   return {
     requestId: requestId.asReadonly(),
-    visitorId: visitorId.asReadonly(),
-    visitorIsNew: visitorIsNew.asReadonly(),
-    visitorConfidence: visitorConfidence.asReadonly(),
-    identifiable: identifiable.asReadonly(),
-    duplicate: duplicate.asReadonly(),
     state: state.asReadonly(),
-    suspectScore: suspectScore.asReadonly(),
-    suspectLevel: suspectLevel.asReadonly(),
+    duplicate: duplicate.asReadonly(),
+    visitor: visitor.asReadonly(),
+    risk: risk.asReadonly(),
     identified: identified.asReadonly(),
     error: error.asReadonly(),
     isLoading: isLoading.asReadonly(),
