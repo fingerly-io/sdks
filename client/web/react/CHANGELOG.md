@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Built on `@fingerly/web-js` 1.1.0: a slow or busy device is recognized more reliably.
+- Android phones of the same model can be told apart. A page that identifies as
+  soon as it opens can take up to 2.5 seconds on such a phone.
+
 ## 1.0.0
 
 - The state and `useIdentify()` expose `visitor` (`id`, which is `null` when the

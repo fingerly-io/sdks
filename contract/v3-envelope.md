@@ -29,7 +29,8 @@ Both `POST /api/v1/ingest` and `POST /api/v1/identify` accept the same top-level
 | `mark` | `string` | optional (Web) | With `continuity: "device"`: the last `next_mark` this browser received (section 1.9). Unpadded `base64url`, at most 256 characters. One that does not verify is ignored. Never sent on a ticket request. |
 | `clock` | `number[][]` | optional (Web) | With `continuity: "device"` on an iPhone: technical readings, at most 40 pairs of numbers (section 1.9). Not stored. Readings that cannot be used are ignored. |
 | `touch` | `integer` | optional (Web) | With `continuity: "device"` on an iPhone: a technical reading (section 1.9). Not stored with the event. One that cannot be used is ignored. |
-| `uptime` | `array` | optional (Web) | With `continuity: "device"` on an iPhone: technical readings, at most 8 triples of numbers (section 1.9). Not stored with the event. Readings that cannot be used are ignored. |
+| `uptime` | `array` | optional (Web) | With `continuity: "device"` on an iPhone or an Android phone: technical readings, at most 8 triples of numbers (section 1.9). Not stored with the event. Readings that cannot be used are ignored. |
+| `motion` | `object` | optional (Web) | With `continuity: "device"` on an Android phone: technical readings (section 1.9). `at` is at most 400 numbers and `seen` at most 8 pairs. Not stored with the event. Readings that cannot be used are ignored. |
 
 ### 1.2 `AttestEnvelope` Fields
 
@@ -182,6 +183,7 @@ The Origin rules are those of a report (a proxy forwards `x-fingerly-origin`). A
 | `ticket` | `string` | always | Unpadded `base64url` ticket, sent as `ticket` on the next report. Opaque to the client. |
 | `expires_at` | `string` | always | RFC 3339 UTC time the ticket stops being accepted (`issued + 300s`). |
 | `pow_bits` | `int` | when the key asks for proof of work | Leading zero bits `ticket_pow` must produce (section 1.7). |
+| `wait_ms` | `int` | on some Android phones | How long a report may wait for its readings, in milliseconds from the start of `identify()` (section 1.9). |
 
 Every web `IdentifyOut` carries the same object as `next_ticket`. A duplicate replay of a web verdict carries a fresh `next_ticket`, metered in the ticket bucket.
 
@@ -315,9 +317,11 @@ A private window starts without one and loses its own when it closes. The server
 - Device continuity is on by default (`continuity: 'device'`). A page turns it off with `'none'` or `'session'`. It includes session continuity (section 1.8) for the browsers the mark does not serve.
 - Keep the mark in `localStorage` only, under the single key `__fingerly_mark__`, as the bare string. Replace it when an answer carries `next_mark`; an answer without one changes nothing.
 - Read it only after consent is `granted`. Remove it at once when consent is set to `denied`. Remove a stored value that is not a mark.
-- Take readings in Safari on an iPhone only, from when consent is granted until it is withdrawn, and keep them in memory only. A report carries the readings there are, and `identify()` never waits for them.
+- Take the readings above in Safari on an iPhone only, from when consent is granted until it is withdrawn, and keep them in memory only. A report carries the readings there are, and `identify()` never waits for them.
 - Nothing of this runs inside an app's web view.
 - Storage that is missing or throws means no mark is held. Never block, fail or log from `identify()` on it.
+
+**Android phones.** No mark is issued and nothing is kept in the browser. In Chromium browsers a report carries `motion` and `uptime` as plain numbers, and the server decides what they mean. The SDK takes them only while consent is `granted`, never asks the visitor for a permission, and never inside an app's web view. A report waits for them at most as long as the ticket answer's `wait_ms` says, and never longer than 3000 milliseconds. Without `wait_ms` it does not wait. A phone that gives no readings is answered without them.
 
 ## 2. `Idempotency-Key` Header Rules
 

@@ -1,6 +1,6 @@
 {
   "name": "@fingerly/svelte",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publishConfig": { "access": "public" },
   "description": "Fingerly device fingerprinting SDK for Svelte 5: visitor ID and fraud signals",
   "homepage": "https://docs.fingerly.io/docs/sdks/svelte",

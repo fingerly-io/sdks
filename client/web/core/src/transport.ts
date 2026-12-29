@@ -94,6 +94,9 @@ export interface Transport {
   ticket?(request: TicketRequest, signal?: AbortSignal): Promise<FreshnessTicket>
 }
 
+/** The longest a server may have a report wait for its readings, in ms. */
+const MAX_WAIT_MS = 3000
+
 /** The longest ticket this SDK accepts. A real one is a few hundred characters. */
 const MAX_TICKET_CHARS = 2048
 
@@ -113,7 +116,14 @@ export function readTicket(value: unknown): FreshnessTicket | undefined {
   // A work factor outside 1..22 is not one this SDK solves; the ticket still goes.
   const powBits = own(candidate, 'pow_bits')
   const solvable = typeof powBits === 'number' && Number.isInteger(powBits) && powBits >= 1 && powBits <= 22
-  return { ticket, expires_at: expiresAt, ...(solvable ? { pow_bits: powBits } : {}) }
+  const waitMs = own(candidate, 'wait_ms')
+  const waits = typeof waitMs === 'number' && waitMs > 0
+  return {
+    ticket,
+    expires_at: expiresAt,
+    ...(solvable ? { pow_bits: powBits } : {}),
+    ...(waits ? { wait_ms: Math.min(waitMs, MAX_WAIT_MS) } : {}),
+  }
 }
 
 /** The longest seal or mark the server issues or accepts. */

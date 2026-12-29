@@ -1,11 +1,12 @@
 /**
  * The timestamps of a little graphics work with the calendar clock around each,
  * taken only with `continuity: 'device'`, the default, and only in Safari on an
- * iPhone.
+ * iPhone or in a browser on Android.
  *
  * The readings are raw numbers. What they mean is the server's decision.
  */
 
+import { clocksApart, isAndroid, ranOnSince } from './android.js'
 import { isIPhoneSafari } from './iphone.js'
 
 /** The calendar clock before and after, in ms, and the timestamp, in microseconds. */
@@ -169,22 +170,28 @@ async function takeReadings(
 /** Keeps the latest readings. */
 export class UptimeReader {
   #readings: UptimeReading[] | undefined
+  /** {@link clocksApart} when they were taken. */
+  #apart: number | undefined
   /** The run under way, or `undefined`. A run that is not this one has been stopped. */
   #run: object | undefined
   /** Settles with the latest run. Never rejects. */
   #done: Promise<void> = Promise.resolve()
 
-  /** Takes new readings. Does nothing outside Safari on an iPhone, or while some are being taken. */
+  /** Takes new readings. Does nothing outside Safari on an iPhone and Android, or while some are being taken. */
   read(): void {
-    if (this.#run || !isIPhoneSafari()) return
+    if (this.#run || !(isIPhoneSafari() || isAndroid())) return
     const run = {}
     this.#run = run
+    // On Android, readings from before the page was suspended are of no use.
+    if (this.#apart !== undefined && isAndroid() && !ranOnSince(this.#apart)) this.#readings = undefined
     this.#done = readUptime(() => this.#run !== run)
       .catch(() => undefined)
       .then((readings) => {
         if (this.#run !== run) return
         this.#run = undefined
-        if (readings) this.#readings = readings
+        if (!readings) return
+        this.#readings = readings
+        this.#apart = clocksApart()
       })
   }
 

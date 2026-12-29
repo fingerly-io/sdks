@@ -3,6 +3,7 @@
  */
 
 import { resultOf } from './answer.js'
+import { isAndroid } from './android.js'
 import { ClockSampler } from './clock.js'
 import { assertConsentState, ConsentError } from './consent.js'
 import {
@@ -31,6 +32,7 @@ import {
   type SubmitResponse,
   type Transport,
 } from './transport.js'
+import { MotionSampler } from './motion.js'
 import { TouchCounter } from './touch.js'
 import { UptimeReader } from './uptime.js'
 import type {
@@ -243,6 +245,8 @@ interface HeldTicket {
    * so it is kept over a `next_ticket` while both are usable.
    */
   requested: boolean
+  /** How long the server has a report wait for its readings, in ms. */
+  waitMs?: number
   /** The proof of work, solving since the ticket arrived; never rejects. */
   pow?: Promise<string | undefined>
 }
@@ -260,6 +264,7 @@ function heldTicket(value: unknown, requested: boolean): HeldTicket | undefined 
   const read = readTicket(value)
   if (!read) return undefined
   const held: HeldTicket = { ticket: read.ticket, expiresAtMs: Date.parse(read.expires_at), requested }
+  if (read.wait_ms !== undefined) held.waitMs = read.wait_ms
   const bits = read.pow_bits
   if (bits !== undefined) {
     held.pow = Promise.resolve()
@@ -329,7 +334,7 @@ export class FingerlyClient {
   /**
    * The continuity this client asks for, or `undefined` for none and off the
    * web. Without one it reads and writes no storage, sends none of
-   * `continuity`, `seal`, `mark`, `clock`, `touch` and `uptime`, and ignores a
+   * `continuity`, `seal`, `mark`, `clock`, `touch`, `uptime` and `motion`, and ignores a
    * `next_seal` and a `next_mark`.
    */
   private readonly continuity: Exclude<Continuity, 'none'> | undefined
@@ -340,6 +345,7 @@ export class FingerlyClient {
   #clock: ClockSampler | undefined
   readonly #touch = new TouchCounter()
   readonly #uptime = new UptimeReader()
+  readonly #motion = new MotionSampler()
   private readonly consentListeners = new Set<(state: ConsentState) => void>()
   /**
    * The ticket for this page's next report. In memory only: a ticket is never
@@ -411,6 +417,7 @@ export class FingerlyClient {
       this.#clock?.stop()
       this.#touch.stop()
       this.#uptime.stop()
+      this.#motion.stop()
     }
 
     for (const listener of [...this.consentListeners]) {
@@ -473,6 +480,25 @@ export class FingerlyClient {
     this.#clock.start()
     this.#touch.start()
     this.#uptime.read()
+    this.#motion.start()
+  }
+
+  /**
+   * Waits for the readings of a page that identifies as it opens. On Android
+   * only for as long as the server asks for, counted from when identification
+   * began, so that most of it passes during collection.
+   */
+  #measured(began: number, waitMs: number, signal: AbortSignal): Promise<void> {
+    if (!isAndroid()) return settledUnlessAborted(this.#uptime.first(), signal)
+    // A calendar clock that is set back must not make it longer.
+    const left = Math.min(waitMs, began + waitMs - Date.now())
+    if (left <= 0) return Promise.resolve()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, left)
+    })
+    const ready = Promise.all([this.#motion.first(), this.#uptime.first()]).then(() => undefined)
+    return settledUnlessAborted(Promise.race([ready, late]), signal).finally(() => clearTimeout(timer))
   }
 
   private async identifyWithConsent(
@@ -490,11 +516,16 @@ export class FingerlyClient {
       this.#clock = undefined
       this.#touch.stop()
       this.#uptime.stop()
+      this.#motion.stop()
     }
     // Again, so that they are fresh. Beside collection, and waited for only
     // when there are none yet, which is a page that identifies as it opens:
     // without them a private window there often gets no visitor.
-    if (this.#clock) this.#uptime.read()
+    if (this.#clock) {
+      this.#uptime.read()
+      this.#motion.start()
+    }
+    const began = Date.now()
     const continuity = this.continuity === 'device' && !this.#clock ? undefined : this.continuity
     const seal = continuity ? loadSeal() : undefined
     const mark = this.#clock ? loadMark() : undefined
@@ -513,7 +544,7 @@ export class FingerlyClient {
       // Solving started when the ticket arrived and ends by its own budget.
       if (sentTicket?.pow) ticketPow = await powUnlessAborted(sentTicket.pow, signal)
       this.requireConsent()
-      if (this.#clock) await settledUnlessAborted(this.#uptime.first(), signal)
+      if (this.#clock) await this.#measured(began, sentTicket?.waitMs ?? 0, signal)
       this.requireConsent()
     } finally {
       // A ticket this report did not send (it came too late, or collection
@@ -526,6 +557,7 @@ export class FingerlyClient {
     const clock = this.#clock?.readings()
     const touch = this.#touch.last()
     const uptime = this.#uptime.readings()
+    const motion = this.#motion.readings()
     const submission: IdentifySubmission = {
       v: 3,
       sdk: { platform: this.platform, version: SDK_VERSION },
@@ -540,6 +572,7 @@ export class FingerlyClient {
       ...(clock === undefined ? {} : { clock }),
       ...(touch === undefined ? {} : { touch }),
       ...(uptime === undefined ? {} : { uptime }),
+      ...(motion === undefined ? {} : { motion }),
     }
 
     let response: SubmitResponse

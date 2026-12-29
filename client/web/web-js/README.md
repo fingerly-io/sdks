@@ -19,7 +19,7 @@
 
 ## What is this
 
-`@fingerly/web-js` is the Fingerly browser SDK (`1.0.0`, wire contract `v: 3`).
+`@fingerly/web-js` is the Fingerly browser SDK (`1.1.0`, wire contract `v: 3`).
 It reads the signals a browser exposes in a single pass (`350 ms` by default),
 sends them to Fingerly in one request, and returns the server's answer: a
 `requestId`, the `visitor` (a stable `id`, whether the visitor is
@@ -28,7 +28,7 @@ returning visitors and spot automation, tampering and abuse.
 [Fingerly](https://fingerly.io) helps you protect signups, logins and payments
 from fraud and abuse.
 
-Using a framework? The `1.0.0` bindings wrap this package and install it for you:
+Using a framework? The `1.1.0` bindings wrap this package and install it for you:
 [`@fingerly/react`](https://www.npmjs.com/package/@fingerly/react),
 [`@fingerly/vue`](https://www.npmjs.com/package/@fingerly/vue),
 [`@fingerly/next`](https://www.npmjs.com/package/@fingerly/next),
@@ -348,8 +348,19 @@ form.addEventListener('submit', async () => {
 - The value is read and written only while consent is `granted`, and
   `setConsent('denied')` removes it at once. Tell visitors in your privacy
   notice that returning devices are recognised, private windows included.
-- Other browsers are answered as with `'session'`, and nothing of this runs
+- Other browsers on an iPhone are answered as with `'session'`, and nothing of this runs
   inside an app's web view.
+
+**Android phones of one model** also look alike to a web page. With `'device'`,
+Chrome and other Chromium browsers can tell them apart, in normal and private
+windows and after a restart. Nothing is stored on the phone for it, and the
+visitor is never asked for a permission.
+
+- `visitor.confidence` is the probability that the answer is right. Below 90,
+  another phone of the model is possible: treat it as a hint.
+- A page that calls `identify()` as soon as it opens can take up to 2.5 seconds
+  on such a phone. Load the SDK with the page and identify when the visitor
+  acts: after about 3 seconds nothing waits.
 
 ## Serve it from your own site
 
@@ -461,13 +472,13 @@ not an error.
 
 ## Without a bundler
 
-The package (`1.0.0`) includes a minified IIFE script-tag build,
+The package (`1.1.0`) includes a minified IIFE script-tag build,
 `dist/browser.global.js`, which defines a global `Fingerly`. Serve that file
 from your own origin under a neutral path (for example copied from
-`@fingerly/web-js@1.0.0/dist/browser.global.js`) and load it before your code:
+`@fingerly/web-js@1.1.0/dist/browser.global.js`) and load it before your code:
 
 ```html
-<script src="/assets/app-core-1.0.0.js"></script>
+<script src="/assets/app-core-1.1.0.js"></script>
 <script>
   Fingerly.load({ apiKey: 'fly_pk_production_…', consent: 'granted' })
     .then((fingerly) => fingerly.identify({ tag: 'login' }))

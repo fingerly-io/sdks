@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- A slow or busy device is recognized more reliably. Its report could be cut
+  short, and the device then got a second visitor ID.
+- Android phones of the same model can be told apart in Chrome and other
+  Chromium browsers, on pages with `continuity: 'device'`, the default. Nothing
+  is asked of the visitor and nothing is stored on the phone. A page that identifies as soon
+  as it opens can take up to 2.5 seconds on such a phone. Create the client when
+  the page opens and identify a few seconds later, and there is no wait.
+
 ## 1.0.0
 
 - `identify()` resolves with the grouped result: `requestId`, `state`,

@@ -93,8 +93,8 @@ sending one request:
 
 Retired browser sources (`speech`, `sensors`, `battery`, and `dom_blockers`)
 have been deleted from `@fingerly/core` and `@fingerly/web-js` `0.4.0`: the SDK
-no longer enumerates speech synthesis voices, motion sensor events, battery
-levels, or content-blocker DOM filter lists.
+no longer enumerates speech synthesis voices, battery levels, or content-blocker
+DOM filter lists, and never reads how the device moves.
 
 After collection, `lies/` inspects built-in prototypes, getters (`Proxy` and
 `.bind()` wrappers, throwing `toString` hooks, and WebIDL invalid-receiver
@@ -187,6 +187,15 @@ touched, what was touched or when. They are used for the answer and not stored
 with the event. What is kept for a match is a short-lived record on our side:
 from one hour to one day for what comes from the readings and for a keyed digest
 of the phone's own IPv6 address, and 72 hours for a visitor's household network.
+
+**Android phones.** In Chrome and other Chromium browsers on Android, device
+continuity tells phones of one model apart. It keeps nothing on the phone. For a
+few seconds after consent is granted, and again when the page has been away for
+long, the SDK takes a few technical readings from the browser's motion and
+graphics functions, as numbers. How the phone is held or moved is not among
+them. They are used for the answer and not stored with the event. What is kept
+on our side is a few numbers beside the visitor, deleted with it. The visitor is
+never asked for a permission: where the browser would ask, nothing is read.
 
 Tell your visitors about it. Someone who opens a private window may expect not
 to be recognised, so your privacy notice and your consent text should say that

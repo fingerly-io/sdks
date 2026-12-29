@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- With `continuity: 'device'` a report from an Android phone can carry `motion`
+  and `uptime`, and waits for them for as long as the ticket's `wait_ms` says.
+
 ## 1.0.0
 
 - `identify()` resolves with the grouped result: `requestId`, `state`,

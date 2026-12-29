@@ -1,5 +1,5 @@
 /**
- * The Vue plugin, and the state every composable shares (`1.0.0`, single-pass `v: 3`).
+ * The Vue plugin, and the state every composable shares (`1.1.0`, single-pass `v: 3`).
  */
 
 import {

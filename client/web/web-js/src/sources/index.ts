@@ -96,19 +96,21 @@ const allBrowserSources: readonly Source[] = [
   codecsSource,
   audioSource,
 
-  // 3. CPU 2D canvas (`willReadFrequently: true`) & DOM layout critical sources
-  //    finish in a few ms before WebGL initializes a cold GPU process.
-  canvasSource,
-  fontsSource,
-  fontPreferencesSource,
+  // 3. Critical sources that hold the main thread, the short ones first.
   webglSource,
   webgl2Source,
+  fontPreferencesSource,
 
-  // 4. Remaining async critical sources (picked up as soon as a worker frees).
+  // 4. Remaining async critical sources: these only ask, and wait elsewhere.
   voicesSource,
   storageDurabilitySource,
 
-  // 5. Remaining non-critical sources.
+  // 5. The long ones last. Laying out 90 fonts holds a slow machine for
+  //    seconds, and whatever stood behind it was reported as never run.
+  canvasSource,
+  fontsSource,
+
+  // 6. Remaining non-critical sources.
   webglExtensionsSource,
   permissionsSource,
   webgpuSource,

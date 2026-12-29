@@ -26,7 +26,7 @@ driven by Turborepo) for the browser SDK and its framework bindings, and it moun
 SDKs, the server SDKs and the Cloudflare Worker proxy as git submodules, each of them an
 independently versioned repository.
 
-Every client and server SDK is at `1.0.0`, and the Cloudflare Worker proxy is at `0.4.0`. All of
+The browser packages are at `1.1.0`, every other client and server SDK at `1.0.0`, and the Cloudflare Worker proxy is at `0.4.0`. All of
 them speak wire contract `v: 3`.
 
 Pick the SDK for your platform below. Each one has its own README and a page on
